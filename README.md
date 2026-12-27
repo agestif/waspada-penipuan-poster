@@ -7,23 +7,60 @@ pengguna dan tidak diunggah.
 
 ## Template
 
-Ada 8 desain, masing-masing dalam 2 jenis (total 16):
+Ada 28 desain. Tiap desain otomatis punya 2 jenis dan 2 bahasa:
 
-- **Tinggal tambah foto** (`asli-*`): pengguna cuma memasukkan foto. Versi
-  Portugis memakai gambar jadi dengan teks menyatu. Versi Melayu memakai
-  template hidup dari desain yang sama, tanpa plat nama.
-- **Bisa isi nama**: semua elemen hidup dan bisa diedit.
+- **Tinggal tambah foto** (`asli-<id>`): sama persis, tanpa plat nama.
+- **Bisa isi nama** (`<id>`): ada plat nama, kota, dan isian modus.
 
-| Desain | ID | Foto | Ukuran jenis "Bisa isi nama" |
-|---|---|---|---|
-| Merah Kuning Peringatan | `atencao-2foto` | 2 | 1536×2048 |
-| Neon Hijau Hitam | `neon` | 1 | 1536×2048 |
-| Vintage Dicari | `vintage` | 2 | 1536×2048 |
-| Peringatan Maksimal | `alerta-maximo` | 2 | 1536×2048 |
-| Gelap Merah Korporat | `korporat` | 2 | 1536×2048 |
-| Komik Cukup Penipuan | `komik` | 2 | 1536×2048 |
-| Sirene Peringatan | `sirene` | 1 | 1122×1402 |
-| Merah Kuning Satu Foto | `atencao-1foto` | 1 | 1095×1437 |
+Bingkai foto orang selalu **portrait 4x6** (2:3) dan bukti selalu **landscape
+6x4** (3:2). Kanvas 1536×2048, kecuali `sirene` (1122×1402) dan
+`atencao-1foto` (1095×1437). `neon`, `sirene`, dan `atencao-1foto` hanya
+memakai foto orang; sisanya orang dan bukti.
+
+| Desain | ID | Tema |
+|---|---|---|
+| Merah Kuning Peringatan | `atencao-2foto` | penipuan |
+| Neon Hijau Hitam | `neon` | keuangan |
+| Vintage Dicari | `vintage` | penipuan |
+| Peringatan Maksimal | `alerta-maximo` | penipuan |
+| Gelap Merah Korporat | `korporat` | penipuan |
+| Komik Cukup Penipuan | `komik` | penipuan |
+| Sirene Peringatan | `sirene` | penipuan |
+| Merah Kuning Satu Foto | `atencao-1foto` | penipuan |
+| Investasi Bodong | `investimento-falso` | keuangan |
+| Skema Piramida | `piramide` | keuangan |
+| Kripto Palsu | `cripto` | keuangan |
+| Pinjaman Palsu | `emprestimo-falso` | keuangan |
+| Pinjaman Ilegal Mengancam | `agiota` | keuangan |
+| Robot Trading Palsu | `robo-trader` | keuangan |
+| Surat Kredit Palsu | `carta-credito` | keuangan |
+| Pelunasan Utang Palsu | `divida-falsa` | keuangan |
+| Bantuan Pemerintah Palsu | `auxilio-falso` | keuangan |
+| Tugas Berbayar Palsu | `tarefa-falsa` | keuangan |
+| Toko Online Palsu | `loja-falsa` | penipuan |
+| Bukti Transfer Palsu | `comprovante-falso` | penipuan |
+| Barang Tidak Dikirim | `nao-entrega` | penipuan |
+| Lowongan Kerja Palsu | `emprego-falso` | penipuan |
+| Hadiah Palsu | `premio-falso` | penipuan |
+| Sewa Rumah Palsu | `aluguel-falso` | penipuan |
+| Penipuan Asmara | `golpe-amor` | penipuan |
+| Pinjam dengan Cerita Palsu | `historia-falsa` | penipuan |
+| Donasi dan Arisan Palsu | `vaquinha-falsa` | penipuan |
+| Keluarga Palsu di WhatsApp | `falso-parente` | penipuan |
+
+### Menambah desain
+
+1. Tambahkan `POSTER_KIT.define({...})` di salah satu berkas
+   `js/templates/keuangan-*.js` atau `penipuan-*.js`. Isinya teks, warna, font,
+   `art` (gambar dari `ART` di `kit.js`), dan `susunan`: `kiri`, `kanan`,
+   `tengah`, `koran`, `dokumen`, atau `obrolan`.
+2. Tambahkan ID-nya ke `DESIGNS` di `js/app.js`.
+3. Tambahkan terjemahan Melayu di `js/lang-ms-2.js`.
+4. Buat 4 thumbnail lebar 400 px di `assets/img/`: `thumb-<id>.jpg`,
+   `thumb-asli-<id>.jpg`, `thumb-ms-<id>.jpg`, `thumb-ms-asli-<id>.jpg`.
+
+`assets/asli/` tidak dipakai template lagi. Jangan dihapus: proyek lama yang
+tersimpan di perangkat pengguna masih memuat gambar dari folder itu.
 
 ## Jalankan lokal
 
@@ -45,13 +82,14 @@ dengan fetch.
 
 - `js/app.js`: slot foto, teks, simpan otomatis, galeri, editor, unduh
 - `js/gestures.js`: cubit, ketuk dua kali, roda mouse, seret-lepas file
-- `js/lang-ms.js`: teks poster bahasa Melayu
+- `js/lang-ms.js`, `js/lang-ms-2.js`: teks poster bahasa Melayu
+- `js/templates/kit.js`: gambar, corak, dan enam susunan untuk desain bertema
 - `js/templates/*.js`: definisi tiap desain, teksnya bahasa Portugis
 - `js/fabric-loader.js`: menggabungkan `js/fabric/part-*.txt`, lalu memuat skrip lain
 
 ## Mengubah atau menambah bahasa poster
 
-Teks Portugis di `js/templates/` adalah kuncinya. `js/lang-ms.js` berisi
+Teks Portugis di `js/templates/` adalah kuncinya. `js/lang-ms*.js` berisi
 pasangan "teks Portugis persis" ke terjemahan, ditambah `highlight` untuk kata
 yang diberi warna. Teks tanpa pasangan tampil dalam bahasa Portugis, dan huruf
 mengecil sendiri bila terjemahannya lebih panjang.
@@ -60,7 +98,7 @@ Untuk bahasa baru: buat `js/lang-<kode>.js` yang mengisi
 `window.POSTER_LANGS.<kode>`, daftarkan di `js/fabric-loader.js` dan
 `LANG_NAMES` di `js/app.js`, tambahkan kodenya di pola alamat dalam `route()`,
 tambahkan tombol `data-lang` di `index.html`, lalu buat thumbnail
-`assets/img/thumb-<kode>-<id>.jpg` untuk ke-16 template.
+`assets/img/thumb-<kode>-<id>.jpg` untuk semua template.
 
 Terjemahan Melayu perlu dibaca penutur asli sebelum poster disebar luas.
 
