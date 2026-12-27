@@ -54,8 +54,8 @@
       placeholderFill: '#d7dbe2', placeholderTextFill: '#8a93a3', labelSize: 48,
     };
     /* frame orang vertikal kiri, frame bukti horizontal kanan atas */
-    createSlot('foto1', 77, 654, 520, 900, 'FOTO DA PESSOA', slotOpts);
-    createSlot('foto2', 650, 654, 822, 420, 'FOTO DA PROVA', slotOpts);
+    createSlot('foto1', 77, 654, 600, 900, 'FOTO DA PESSOA', slotOpts);
+    createSlot('foto2', 736, 654, 723, 482, 'FOTO DA PROVA', slotOpts);
 
     add(stickerGroup('GOLPISTA', 284, 66, {
       left: 77, top: 1372, angle: 0, rx: 0, fill: RED, stroke: RED, strokeWidth: 0,
@@ -63,47 +63,47 @@
     }), { role: 'adesivo', nome: 'Label GOLPISTA' });
 
     add(stickerGroup('PROVA', 220, 62, {
-      left: 650, top: 654, angle: 0, rx: 0, fill: WHITE, stroke: WHITE, strokeWidth: 0,
+      left: 736, top: 654, angle: 0, rx: 0, fill: WHITE, stroke: WHITE, strokeWidth: 0,
       font: 'Oswald', fontSize: 44, textFill: RED, textStroke: WHITE, textStrokeWidth: 0,
     }), { role: 'adesivo', nome: 'Label PROVA' });
 
     /* panel kanan bawah */
     add(rect({
-      left: 650, top: 1106, width: 822, height: 502, fill: PANEL,
+      left: 723, top: 1172, width: 749, height: 436, fill: PANEL,
       stroke: WHITE, strokeWidth: 4,
     }), { role: 'panel', nome: 'Panel kanan' });
-    add(rect({ left: 652, top: 1108, width: 818, height: 84, fill: RED }), { role: 'panel', nome: 'Kepala panel' });
+    add(rect({ left: 725, top: 1174, width: 745, height: 76, fill: RED }), { role: 'panel', nome: 'Kepala panel' });
     add(text('CUIDADO COM GOLPISTA!', {
-      left: 658, top: 1126, width: 806, textAlign: 'center',
+      left: 731, top: 1188, width: 733, textAlign: 'center',
       fontFamily: 'Oswald', fontWeight: 700, fontSize: 54, fill: WHITE,
     }), { role: 'texto' });
     add(text('Esta pessoa pode estar:', {
-      left: 690, top: 1212, width: 740, fontFamily: 'Barlow', fontWeight: 700,
+      left: 756, top: 1258, width: 690, fontFamily: 'Barlow', fontWeight: 700,
       fontSize: 46, fill: WHITE,
     }), { role: 'texto' });
 
     const items = [
-      { y: 1272, txt: 'Exige dinheiro com histórias falsas', role: 'modo' },
-      { y: 1354, txt: 'Engana vítimas, limpa contas e economias', role: 'texto' },
-      { y: 1436, txt: 'Bloqueia e desaparece após o pagamento', role: 'texto' },
+      { y: 1318, txt: 'Exige dinheiro com histórias falsas', role: 'modo' },
+      { y: 1390, txt: 'Engana vítimas, limpa contas e economias', role: 'texto' },
+      { y: 1462, txt: 'Bloqueia e desaparece após o pagamento', role: 'texto' },
     ];
     for (const it of items) {
-      add(rect({ left: 692, top: it.y + 14, width: 18, height: 18, fill: RED }),
+      add(rect({ left: 758, top: it.y + 14, width: 18, height: 18, fill: RED }),
         { role: 'ornamento', nome: 'Bullet kotak' });
       add(text(it.txt, {
-        left: 734, top: it.y, width: 700, fontFamily: 'Barlow', fontWeight: 500,
+        left: 796, top: it.y, width: 656, fontFamily: 'Barlow', fontWeight: 500,
         fontSize: 38, fill: '#eef1f6', lineHeight: 1.12,
       }), { role: it.role });
     }
 
-    add(rect({ left: 690, top: 1506, width: 742, height: 78, fill: RED }),
+    add(rect({ left: 750, top: 1532, width: 696, height: 62, fill: RED }),
       { role: 'banner', nome: 'Kotak peringatan' });
     add(text('NÃO FAÇA TRANSFERÊNCIAS! NÃO CAIA NESSA!', {
-      left: 700, top: 1528, width: 722, textAlign: 'center',
-      fontFamily: 'Oswald', fontWeight: 700, fontSize: 36, fill: WHITE, lineHeight: 1.12,
+      left: 756, top: 1544, width: 684, textAlign: 'center',
+      fontFamily: 'Oswald', fontWeight: 700, fontSize: 33, fill: WHITE, lineHeight: 1.12,
     }), { role: 'texto' });
 
-    namePlate(90, 1452, 494, {
+    namePlate(90, 1452, 574, {
       h: 86, rx: 4, fill: 'rgba(10,15,26,.94)', stroke: RED, strokeWidth: 4,
       nameFill: WHITE, cityFill: '#ff8095', font: 'Oswald', cityFont: 'Barlow',
       nameSize: 44, citySize: 30,

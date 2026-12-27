@@ -4,7 +4,7 @@
 (window.POSTER_TEMPLATES = window.POSTER_TEMPLATES || {})['neon'] = {
   id: 'neon',
   name: 'Neon Hijau Hitam',
-  desc: 'Satu foto lebar, gaya neon hijau di atas hitam',
+  tema: 'keuangan', desc: 'Satu foto lebar, gaya neon hijau di atas hitam',
   keywords: 'neon hijau hitam alerta golpe grid hazard satu foto',
   photos: 1, w: 1536, h: 2048, bg: '#050505',
   modoDefault: 'Usa histórias falsas para pedir dinheiro',
@@ -67,7 +67,7 @@
 
     /* tanda kurung sudut di luar area foto */
     const brackets = [];
-    const bx1 = 105, bx2 = 1431, by1 = 474, by2 = 1053, bl = 46;
+    const bx1 = 100, bx2 = 852, by1 = 480, by2 = 1560, bl = 46;
     const corners = [
       [bx1, by1, 1, 1], [bx2, by1, -1, 1], [bx1, by2, 1, -1], [bx2, by2, -1, -1],
     ];
@@ -77,8 +77,8 @@
     }
     add(group(brackets, { selectable: false, evented: false }), { role: 'ornamento', nome: 'Kurung sudut foto' });
 
-    /* area foto lebar */
-    createSlot('foto1', 151, 520, 1235, 487, 'FOTO DA PESSOA', {
+    /* foto portrait 4x6 */
+    createSlot('foto1', 146, 525, 660, 990, 'FOTO DA PESSOA', {
       inset: 24, borderInset: 24, radius: 0, innerRadius: 0,
       frameFill: BLACK, frameStroke: NEON, frameStrokeWidth: 4,
       borderStroke: 'rgba(0,0,0,0)', borderStrokeWidth: 0,
@@ -87,57 +87,57 @@
 
     /* tanda + di sudut dalam foto */
     const plus = [];
-    for (const [cx, cy] of [[192, 562], [1345, 562], [192, 965], [1345, 965]]) {
+    for (const [cx, cy] of [[188, 567], [764, 567], [188, 1473], [764, 1473]]) {
       plus.push(line([cx - 23, cy, cx + 23, cy], { stroke: '#8fa300', strokeWidth: 3 }));
       plus.push(line([cx, cy - 23, cx, cy + 23], { stroke: '#8fa300', strokeWidth: 3 }));
     }
     add(group(plus, { selectable: false, evented: false }), { role: 'ornamento', nome: 'Tanda plus sudut' });
 
     /* plat nama ramping overlay bawah foto */
-    namePlate(468, 915, 600, {
+    namePlate(176, 1404, 600, {
       h: 78, rx: 4, fill: 'rgba(0,0,0,.92)', stroke: NEON, strokeWidth: 3,
       nameFill: NEON, cityFill: WHITE, nameSize: 40, citySize: 25,
     });
 
-    /* kotak kiri: modo de ação */
+    /* kotak kanan atas: modo de ação */
     add(rect({
-      left: 128, top: 1108, width: 620, height: 492, fill: BLACK,
+      left: 886, top: 480, width: 562, height: 524, fill: BLACK,
       stroke: WHITE, strokeWidth: 3,
     }), { role: 'caixa', nome: 'Kotak modus' });
     add(text('MODO DE AÇÃO:', {
-      left: 168, top: 1136, width: 545, fontFamily: 'Oswald', fontWeight: 700,
+      left: 922, top: 506, width: 500, fontFamily: 'Oswald', fontWeight: 700,
       fontSize: 58, fill: NEON, charSpacing: 40,
     }), { role: 'texto' });
     const items = [
-      { y: 1220, txt: 'Usa histórias falsas para\npedir dinheiro', role: 'modo' },
-      { y: 1352, txt: 'Engana vítimas com\nfalsas urgências', role: 'texto' },
-      { y: 1484, txt: 'Some e bloqueia após o\npagamento', role: 'texto' },
+      { y: 602, txt: 'Usa histórias falsas para\npedir dinheiro', role: 'modo' },
+      { y: 732, txt: 'Engana vítimas com\nfalsas urgências', role: 'texto' },
+      { y: 862, txt: 'Some e bloqueia após o\npagamento', role: 'texto' },
     ];
     for (const it of items) {
-      add(rect({ left: 170, top: it.y + 16, width: 15, height: 15, fill: NEON }),
+      add(rect({ left: 924, top: it.y + 16, width: 15, height: 15, fill: NEON }),
         { role: 'ornamento', nome: 'Penanda daftar' });
       add(text(it.txt, {
-        left: 208, top: it.y, width: 515, fontFamily: 'Barlow', fontWeight: 500,
+        left: 958, top: it.y, width: 474, fontFamily: 'Barlow', fontWeight: 500,
         fontSize: 46, fill: WHITE, lineHeight: 1.12,
       }), { role: it.role });
     }
 
-    /* kotak kanan kuning-hijau */
+    /* kotak kanan bawah kuning-hijau */
     add(rect({
-      left: 788, top: 1108, width: 620, height: 492, fill: BLACK,
+      left: 886, top: 1036, width: 562, height: 524, fill: BLACK,
       stroke: WHITE, strokeWidth: 3,
     }), { role: 'caixa', nome: 'Kotak peringatan' });
-    add(rect({ left: 812, top: 1132, width: 572, height: 444, fill: NEON }),
+    add(rect({ left: 910, top: 1060, width: 514, height: 476, fill: NEON }),
       { role: 'caixa', nome: 'Isi kotak peringatan' });
     const warn = [
-      { y: 1212, txt: 'NÃO TRANSFIRA!' },
-      { y: 1352, txt: 'NÃO COMPARTILHE' },
-      { y: 1442, txt: 'SEUS DADOS!' },
+      { y: 1130, txt: 'NÃO TRANSFIRA!' },
+      { y: 1290, txt: 'NÃO COMPARTILHE' },
+      { y: 1376, txt: 'SEUS DADOS!' },
     ];
     for (const wn of warn) {
       add(text(wn.txt, {
-        left: 812, top: wn.y, width: 572, textAlign: 'center',
-        fontFamily: 'Oswald', fontWeight: 700, fontSize: 72, fill: BLACK,
+        left: 910, top: wn.y, width: 514, textAlign: 'center',
+        fontFamily: 'Oswald', fontWeight: 700, fontSize: 60, fill: BLACK,
       }), { role: 'texto' });
     }
 

@@ -33,7 +33,7 @@
     }), { role: 'subtitulo' });
 
     /* foto potret besar kiri: isi x30..515, y271..1005 */
-    createSlot('foto1', 30, 271, 485, 734, 'FOTO DA PESSOA', {
+    createSlot('foto1', 30, 271, 486, 729, 'FOTO DA PESSOA', {
       inset: 18, borderInset: 9, radius: 30, innerRadius: 18,
       frameStrokeWidth: 9, borderStrokeWidth: 4, labelSize: 40,
     });

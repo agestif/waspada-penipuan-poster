@@ -98,10 +98,10 @@
       fill: TEAL2, stroke: INK, strokeWidth: 5, angle: -2, selectable: false, evented: false,
     }), { role: 'ornamento', nome: 'Bayangan bingkai foto' });
     /* frame orang vertikal kiri, frame bukti horizontal kanan atas */
-    shadowFrame(86, 776, 480, 800);
-    createSlot('foto1', 110, 800, 480, 800, 'FOTO DA PESSOA', slotOpts);
-    shadowFrame(696, 706, 700, 360);
-    createSlot('foto2', 720, 730, 700, 360, 'FOTO DA PROVA', slotOpts);
+    shadowFrame(76, 772, 540, 810);
+    createSlot('foto1', 100, 796, 540, 810, 'FOTO DA PESSOA', slotOpts);
+    shadowFrame(751, 702, 630, 420);
+    createSlot('foto2', 775, 726, 630, 420, 'FOTO DA PROVA', slotOpts);
 
     /* label GOLPISTA dan PROVA */
     const label = (str, x, y, w, fill, txtFill, nome) => {
@@ -115,22 +115,22 @@
       ], { left: x, top: y, angle: -7 });
       add(g, { role: 'adesivo', nome });
     };
-    label('GOLPISTA', 76, 772, 336, RED, CREAM, 'Label GOLPISTA');
-    label('PROVA', 700, 712, 252, YELLOW, INK, 'Label PROVA');
+    label('GOLPISTA', 66, 768, 336, RED, CREAM, 'Label GOLPISTA');
+    label('PROVA', 750, 706, 252, YELLOW, INK, 'Label PROVA');
 
     /* plat nama overlay bawah foto 2, ikut miring */
-    namePlate(134, 1500, 432, {
+    namePlate(134, 1500, 484, {
       h: 80, angle: -2, fill: 'rgba(5,22,28,.94)', stroke: YELLOW, strokeWidth: 4,
       nameFill: YELLOW, cityFill: '#fff', nameSize: 40, citySize: 26, rx: 8,
     });
 
     /* kanan: CUIDADO COM GOLPES! */
     add(text('CUIDADO COM', {
-      left: 720, top: 1116, width: 700, textAlign: 'center', fontFamily: 'Archivo Black',
-      fontSize: 72, fill: INK,
+      left: 720, top: 1178, width: 740, textAlign: 'center', fontFamily: 'Archivo Black',
+      fontSize: 56, fill: INK,
     }), { role: 'texto' });
     add(text('GOLPES!', {
-      left: 720, top: 1190, width: 700, textAlign: 'center', fontFamily: 'Archivo Black', fontSize: 88, fill: RED,
+      left: 720, top: 1236, width: 740, textAlign: 'center', fontFamily: 'Archivo Black', fontSize: 78, fill: RED,
     }), { role: 'texto' });
 
     /* pita teal Atenção para: */
@@ -144,14 +144,14 @@
         left: 0, top: 7, width: 430, textAlign: 'center', fontFamily: 'Barlow',
         fontWeight: 700, fontSize: 52, fill: '#fff',
       }),
-    ] , { left: 856, top: 1286 });
+    ] , { left: 885, top: 1324, scaleX: 0.88, scaleY: 0.88 });
     add(atencao, { role: 'banner', nome: 'Pita Atenção para' });
 
     /* daftar bullet belah ketupat merah */
     const items = [
-      { y: 1372, txt: 'Promete lucros rápidos e some', role: 'modo' },
-      { y: 1454, txt: 'Abusa da confiança, pede empréstimo', role: 'texto' },
-      { y: 1536, txt: 'Destrói vidas, prejuízos enormes', role: 'texto' },
+      { y: 1396, txt: 'Promete lucros rápidos e some', role: 'modo' },
+      { y: 1470, txt: 'Abusa da confiança, pede empréstimo', role: 'texto' },
+      { y: 1544, txt: 'Destrói vidas, prejuízos enormes', role: 'texto' },
     ];
     for (const it of items) {
       add(polygon([
@@ -171,7 +171,7 @@
         left: 18, top: 12, width: 576, textAlign: 'center', fontFamily: 'Barlow Condensed',
         fontWeight: 700, fontSize: 42, fill: RED,
       }),
-    ] , { left: 776, top: 1598, angle: -3 });
+    ] , { left: 776, top: 1626, angle: -3 });
     add(caixa, { role: 'banner', nome: 'Kotak DENUNCIE' });
 
     /* footer hitam */

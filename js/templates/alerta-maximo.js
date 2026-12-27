@@ -33,57 +33,57 @@
     }), { role: 'subtitulo' });
 
     /* frame orang vertikal kiri, frame bukti horizontal kanan atas */
-    createSlot('foto1', 42, 516, 520, 928, 'FOTO DA PESSOA');
-    createSlot('foto2', 622, 516, 872, 400, 'FOTO DA PROVA');
+    createSlot('foto1', 42, 516, 620, 930, 'FOTO DA PESSOA');
+    createSlot('foto2', 792, 516, 702, 468, 'FOTO DA PROVA');
 
     const stickerBg = rect({ left: 0, top: 0, width: 562, height: 142, rx: 26, ry: 26, fill: RED, stroke: '#fff', strokeWidth: 7 });
     const stickerTx = text('GOLPISTA', {
       left: 0, top: 14, width: 562, textAlign: 'center', fontFamily: 'Anton', fontSize: 106,
       fill: '#fff', stroke: '#000', strokeWidth: 6,
     });
-    const sticker = new fabric.Group([stickerBg, stickerTx], { left: 14, top: 1196, angle: -7 });
+    const sticker = new fabric.Group([stickerBg, stickerTx], { left: 40, top: 1182, angle: -7 });
     add(sticker, { role: 'adesivo', nome: 'Stiker GOLPISTA' });
     const provaBg = rect({ left: 0, top: 0, width: 300, height: 92, rx: 18, ry: 18, fill: YELLOW, stroke: '#000', strokeWidth: 6 });
     const provaTx = text('PROVA', { left: 0, top: 12, width: 300, textAlign: 'center', fontFamily: 'Anton', fontSize: 66, fill: '#000' });
-    add(new fabric.Group([provaBg, provaTx], { left: 638, top: 530, angle: -4 }), { role: 'adesivo', nome: 'Label PROVA' });
+    add(new fabric.Group([provaBg, provaTx], { left: 804, top: 524, angle: -4 }), { role: 'adesivo', nome: 'Label PROVA' });
 
-    add(brush(622, 940, 872, 172, YELLOW, 11), { role: 'banner', nome: 'Banner kuning' });
+    add(brush(786, 1008, 714, 148, YELLOW, 11), { role: 'banner', nome: 'Banner kuning' });
     add(text('CUIDADO COM', {
-      left: 646, top: 950, width: 824, textAlign: 'center', fontFamily: 'Anton', fontSize: 62, skewX: -3, fill: '#000',
+      left: 804, top: 1014, width: 678, textAlign: 'center', fontFamily: 'Anton', fontSize: 56, skewX: -3, fill: '#000',
     }), { role: 'texto' });
     add(text('GOLPISTA!', {
-      left: 646, top: 1018, width: 824, textAlign: 'center', fontFamily: 'Anton', fontSize: 96, skewX: -3,
+      left: 804, top: 1072, width: 678, textAlign: 'center', fontFamily: 'Anton', fontSize: 84, skewX: -3,
       fill: RED2, stroke: '#7a0000', strokeWidth: 2,
     }), { role: 'texto' });
     add(text('Esta pessoa pode estar:', {
-      left: 646, top: 1126, width: 824, fontFamily: 'Barlow', fontWeight: 700, fontStyle: 'italic',
+      left: 798, top: 1160, width: 696, fontFamily: 'Barlow', fontWeight: 700, fontStyle: 'italic',
       fontSize: 48, fill: '#fff',
     }), { role: 'texto' });
 
     const check = await loadImg('assets/img/check.webp');
     const items = [
-      { y: 1176, txt: 'Exige dinheiro com histórias falsas', role: 'modo' },
-      { y: 1258, txt: 'Engana vítimas, limpa contas e economias', role: 'texto' },
-      { y: 1340, txt: 'Bloqueia e desaparece após o pagamento', role: 'texto' },
+      { y: 1218, txt: 'Exige dinheiro com histórias falsas', role: 'modo' },
+      { y: 1290, txt: 'Engana vítimas, limpa contas e economias', role: 'texto' },
+      { y: 1362, txt: 'Bloqueia e desaparece após o pagamento', role: 'texto' },
     ];
     for (const it of items) {
       const c = await new Promise((r) => check.clone(r));
-      c.set({ left: 638, top: it.y, scaleX: 72 / c.width, scaleY: 72 / c.height });
+      c.set({ left: 796, top: it.y, scaleX: 64 / c.width, scaleY: 64 / c.height });
       add(c, { role: 'ornamento', nome: 'Ikon centang' });
       add(text(it.txt, {
-        left: 728, top: it.y + 2, width: 760, fontFamily: 'Barlow', fontWeight: 600,
+        left: 876, top: it.y + 2, width: 618, fontFamily: 'Barlow', fontWeight: 600,
         fontSize: 38, fill: '#fff', lineHeight: 1.08,
       }), { role: it.role });
     }
 
-    add(brush(622, 1424, 872, 52, RED, 23), { role: 'banner', nome: 'Banner merah' });
+    add(brush(786, 1430, 714, 50, RED, 23), { role: 'banner', nome: 'Banner merah' });
     add(text('NÃO FAÇA TRANSFERÊNCIAS! NÃO CAIA NESSA!', {
-      left: 646, top: 1432, width: 824, textAlign: 'center', fontFamily: 'Barlow Condensed',
-      fontWeight: 700, fontStyle: 'italic', fontSize: 42, fill: '#fff',
+      left: 796, top: 1437, width: 694, textAlign: 'center', fontFamily: 'Barlow Condensed',
+      fontWeight: 700, fontStyle: 'italic', fontSize: 38, fill: '#fff',
       stroke: '#000', strokeWidth: 5,
     }), { role: 'texto' });
 
-    namePlate(62, 1344, 480, { fill: 'rgba(5,5,5,.94)', stroke: YELLOW, nameFill: YELLOW, cityFill: '#fff' });
+    namePlate(66, 1328, 572, { fill: 'rgba(5,5,5,.94)', stroke: YELLOW, nameFill: YELLOW, cityFill: '#fff' });
 
     const shield = await loadImg('assets/img/escudo.webp');
     shield.set({ left: 22, top: 1472 });

@@ -6,8 +6,10 @@
   var scripts = [
     'js/templates/atencao-2foto.js', 'js/templates/neon.js', 'js/templates/vintage.js',
     'js/templates/alerta-maximo.js', 'js/templates/korporat.js', 'js/templates/komik.js',
-    'js/templates/sirene.js', 'js/templates/atencao-1foto.js', 'js/templates/asli.js',
-    'js/lang-ms.js', 'js/app.js', 'js/gestures.js'
+    'js/templates/sirene.js', 'js/templates/atencao-1foto.js', 'js/templates/kit.js',
+    'js/templates/keuangan-1.js', 'js/templates/keuangan-2.js',
+    'js/templates/penipuan-1.js', 'js/templates/penipuan-2.js',
+    'js/lang-ms.js', 'js/lang-ms-2.js', 'js/app.js', 'js/gestures.js'
   ];
   function fetchText(url) {
     var ctrl = ('AbortController' in window) ? new AbortController() : null;
@@ -22,6 +24,7 @@
     return new Promise(function (res, rej) {
       var s = document.createElement('script');
       var timer = setTimeout(function () { rej(new Error('timeout ' + src)); }, 20000);
+      s.async = false; // unduh bersamaan, jalan berurutan
       s.src = src;
       s.onload = function () { clearTimeout(timer); res(); };
       s.onerror = function () { clearTimeout(timer); rej(new Error(src)); };
@@ -31,9 +34,7 @@
   Promise.all(parts.map(function (p) { return fetchText('js/fabric/' + p); }))
     .then(function (texts) {
       (0, eval)(texts.join(''));
-      return scripts.reduce(function (chain, src) {
-        return chain.then(function () { return loadScript(src); });
-      }, Promise.resolve());
+      return Promise.all(scripts.map(loadScript));
     }).catch(function (err) {
       console.error(err);
       var el = document.getElementById('app-status') || document.getElementById('gallery-empty');

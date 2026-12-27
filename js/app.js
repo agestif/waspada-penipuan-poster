@@ -6,12 +6,17 @@
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => [...document.querySelectorAll(s)];
 
-const TEMPLATE_ORDER = [
-  'asli-atencao-2foto', 'asli-neon', 'asli-vintage', 'asli-alerta-maximo',
-  'asli-korporat', 'asli-komik', 'asli-sirene', 'asli-atencao-1foto',
-  'atencao-2foto', 'neon', 'vintage', 'alerta-maximo',
-  'korporat', 'komik', 'sirene', 'atencao-1foto',
+/* urutan di galeri; jenis "Tinggal tambah foto" (asli-<id>) dibuat otomatis */
+const DESIGNS = [
+  'atencao-2foto', 'investimento-falso', 'loja-falsa', 'golpe-amor',
+  'emprestimo-falso', 'falso-parente', 'neon', 'emprego-falso',
+  'piramide', 'comprovante-falso', 'vintage', 'cripto',
+  'premio-falso', 'agiota', 'komik', 'nao-entrega',
+  'robo-trader', 'vaquinha-falsa', 'alerta-maximo', 'tarefa-falsa',
+  'aluguel-falso', 'carta-credito', 'historia-falsa', 'divida-falsa',
+  'korporat', 'auxilio-falso', 'sirene', 'atencao-1foto',
 ];
+const TEMPLATE_ORDER = [...DESIGNS.map((id) => 'asli-' + id), ...DESIGNS];
 const REGISTRY = window.POSTER_TEMPLATES || {};
 const LANGS = window.POSTER_LANGS || {};
 const LANG_NAMES = { pt: 'Português', ms: 'Melayu' };
@@ -80,7 +85,7 @@ function fitText(t, box) {
   t.set({ splitByGrapheme: false });
   for (;;) {
     t.set({ fontSize: size, width: box.width });
-    if ((t.height <= box.maxH && t.width <= maxW && !(box.oneLine && t._textLines.length > 1) && !(box.maxLine && lineWidth(t) > box.maxLine)) || size <= floor) break;
+    if ((t.height <= box.maxH && t.width <= maxW && !(box.lines && t._textLines.length > box.lines) && !(box.maxLine && lineWidth(t) > box.maxLine)) || size <= floor) break;
     size = Math.max(floor, size - 1);
   }
   if (t.width > maxW) t.set({ splitByGrapheme: true, width: box.width });
@@ -97,6 +102,16 @@ function text(str, o) {
   if (o.textAlign === 'center' && t.height < ref.height) {
     t.top += ((ref.height - t.height) / 2) * (t.scaleY || 1);
   }
+  return t;
+}
+/* teks sebesar mungkin di dalam kotak w x maxH, untuk bahasa apa pun */
+function fittedText(str, o, box) {
+  const s = tr(str), t = plainText(s, o);
+  fitText(t, {
+    base: o.fontSize, width: o.width, maxW: o.width, maxH: box.maxH, floor: 0.2,
+    maxLine: o.width - (o.strokeWidth || 0), lines: box.lines || s.split('\n').length,
+  });
+  if (box.mid) t.top += (box.maxH - t.height) / 2;
   return t;
 }
 /* sorotan warna dalam teks: [baris, dari, sampai] */
@@ -375,7 +390,7 @@ function stickerGroup(label, w, h, o) {
 function templateApi(seq) {
   const guard = (fn) => (...a) => { if (seq !== openSeq) throw STALE; return fn(...a); };
   return {
-    W, H, canvas, fabric, text, rect, brush, tag, shadow, loadImg, stickerGroup, highlight,
+    W, H, canvas, fabric, text, fit: fittedText, rect, brush, tag, shadow, loadImg, stickerGroup, highlight,
     add: guard(add), createSlot: guard(createSlot), createRawSlot: guard(createRawSlot), namePlate: guard(namePlate),
     circle: (o) => new fabric.Circle(o),
     polygon: (pts, o) => new fabric.Polygon(pts, o),
@@ -384,21 +399,18 @@ function templateApi(seq) {
   };
 }
 
-/* ---------------- template per bahasa ----------------
-   Template "asli" adalah gambar dengan teks Portugis menyatu. Versi Melayunya
-   memakai template hidup dari desain yang sama, tanpa plat nama. */
+/* ---------------- satu desain, dua jenis, tiap bahasa ----------------
+   <id> bisa diisi nama; asli-<id> sama persis tanpa plat nama, tinggal tambah foto. */
 function resolveTemplate(id, lg) {
-  const own = REGISTRY[id];
-  if (!own) return null;
-  if (lg === 'pt' || !LANGS[lg]) {
-    return Object.assign({}, own, { lang: 'pt', thumb: own.thumb || 'assets/img/thumb-' + id + '.jpg' });
-  }
-  const simple = own.mode === 'foto';
-  const live = REGISTRY[id.replace(/^asli-/, '')];
+  const base = id.replace(/^asli-/, ''), simple = base !== id, live = REGISTRY[base];
+  if (!live) return null;
+  if (!LANGS[lg]) lg = 'pt';
+  const prefix = lg === 'pt' ? '' : lg + '-';
   return Object.assign({}, live, {
-    id, lang: lg, name: own.name, desc: own.desc, keywords: own.keywords, group: own.group,
-    mode: own.mode, modoDefault: tr(live.modoDefault, lg),
-    thumb: 'assets/img/thumb-' + lg + '-' + id + '.jpg',
+    id, lang: lg, tema: live.tema || 'penipuan',
+    group: simple ? 'asli' : 'nama', mode: simple ? 'foto' : 'nama',
+    modoDefault: tr(live.modoDefault, lg),
+    thumb: 'assets/img/thumb-' + prefix + id + '.jpg',
     async build(api) {
       await live.build(api);
       if (simple) ['placa-nome', 'nome', 'cidade'].forEach((r) => { const o = byRole(r); if (o) canvas.remove(o); });
@@ -573,10 +585,15 @@ function rebuildSlots() {
     registerSlot(f, id, part);
   });
 }
+const OLD_CLIPS = {
+  foto1: [[145, 803], [669, 772], [687, 1094], [159, 1125]],
+  foto2: [[150, 1244], [674, 1214], [693, 1535], [164, 1567]],
+};
 function registerSlot(f, id, part) {
   const g = Object.assign({}, SLOT_DEFAULTS, f.data.geom || {});
   f.data.geom = g;
-  const poly = current && current.clipPolygons && current.clipPolygons[id];
+  /* proyek lama dari gambar komik asli: bingkainya potongan miring, bukan kotak */
+  const poly = f.type === 'polygon' && OLD_CLIPS[id];
   g.clipPoints = poly ? poly.map((pt) => ({ x: pt[0], y: pt[1] })) : null;
   g.angle = poly ? 0 : f.angle || 0;
   const o = rot({ x: g.inset, y: g.inset }, g.angle);
@@ -653,10 +670,16 @@ function lineHeightOf(t, size) { return size * t._fontSizeMult + 1; }
 /* daftar modus: ruang tiap poin sampai poin berikutnya */
 function listItems() {
   const m = byRole('modo'); if (!m) return [];
+  if (m.data.list) return canvas.getObjects().filter((o) => o.data && o.data.list).sort((a, b) => a.top - b.top);
   return canvas.getObjects().filter((o) => o.type === 'textbox' && o.data &&
     (o === m || (o.data.role === 'texto' && Math.abs(o.left - m.left) < 2 && o.fontFamily === m.fontFamily &&
       Math.abs(o.top - m.top) < H * 0.16)))
     .sort((a, b) => a.top - b.top);
+}
+/* teks di gelembung chat tetap di tengah walau jumlah barisnya berubah */
+function recenter(t) {
+  const d = t.data; if (!d.midH) return;
+  t.set({ top: t.top + (d.midH - t.height) / 2 }); t.setCoords(); d.midH = t.height;
 }
 function tuneList() {
   const items = listItems(); if (items.length < 2) return;
@@ -665,12 +688,12 @@ function tuneList() {
   let size = Infinity;
   items.forEach((t, i) => {
     const gap = i < items.length - 1 ? items[i + 1].top - t.top : t.top - items[i - 1].top;
-    const maxH = i < items.length - 1 ? gap - 2 : Math.max(gap - 2, t.height);
+    const maxH = t.data.maxH || (i < items.length - 1 ? gap - 2 : Math.max(gap - 2, t.height));
     tag(t, { maxH, boxW: t.width });
     fitText(t, { width: t.width, maxH });
     size = Math.min(size, t.fontSize);
   });
-  items.forEach((t) => { t.data.baseSize = size; t.set({ fontSize: size, width: t.data.boxW }); t.setCoords(); });
+  items.forEach((t) => { t.data.baseSize = size; t.set({ fontSize: size, width: t.data.boxW }); t.setCoords(); recenter(t); });
 }
 function setModo(m, value) {
   const flat = (v) => (v || '').replace(/\s+/g, ' ').trim();
@@ -694,10 +717,11 @@ function fitQuick(role) {
       d.boxW = t.width;
     }
     fitText(t, { base: d.baseSize, width: d.boxW, maxH: d.maxH });
+    recenter(t);
   } else {
     const plate = byRole('placa-nome');
     fitText(t, {
-      base: d.baseSize, floor: 0.3, oneLine: true, maxH: lineHeightOf(t, d.baseSize),
+      base: d.baseSize, floor: 0.3, lines: 1, maxH: lineHeightOf(t, d.baseSize),
       width: d.boxW || (plate ? plate.width * plate.scaleX - 32 : t.width),
     });
   }
@@ -910,7 +934,7 @@ function route() {
   const q = new URLSearchParams(location.search);
   const m = location.hash.match(/^#\/editor\/(?:(ms|pt)\/)?([\w-]+)/);
   const id = m ? m[2] : (location.hash ? null : q.get('template'));
-  if (id && REGISTRY[id]) {
+  if (id && resolveTemplate(id)) {
     sampleMode = q.has('sample');
     const lg = m ? m[1] || 'pt' : (LANGS[q.get('lang')] ? q.get('lang') : 'pt');
     return openTemplate(id, { lang: lg });
@@ -962,19 +986,19 @@ $$('[data-lang]').forEach((b) => {
 });
 
 /* ---------------- galeri ---------------- */
-let galleryFilter = 'asli';
+let galleryFilter = 'asli', galleryTheme = 'semua';
 function renderGallery() {
   const q = ($('#gallery-search').value || '').trim().toLowerCase();
   const grid = $('#gallery-grid');
   const cards = [];
   TEMPLATE_ORDER.forEach((id) => {
     const t = resolveTemplate(id, lang);
-    if (!t || (t.group || 'nama') !== galleryFilter) return;
-    if (q && !(t.name + ' ' + t.desc + ' ' + (t.keywords || '')).toLowerCase().includes(q)) return;
+    if (!t || t.group !== galleryFilter || (galleryTheme !== 'semua' && t.tema !== galleryTheme)) return;
+    if (q && !(t.name + ' ' + t.desc + ' ' + t.tema + ' ' + (t.keywords || '')).toLowerCase().includes(q)) return;
     const card = document.createElement('button');
     card.type = 'button'; card.className = 'tpl-card'; card.dataset.id = id;
     const img = document.createElement('img');
-    img.alt = ''; img.width = 3; img.height = 4; img.decoding = 'async'; img.src = t.thumb;
+    img.alt = ''; img.width = 3; img.height = 4; img.decoding = 'async'; img.loading = 'lazy'; img.src = t.thumb;
     img.style.aspectRatio = t.w + ' / ' + t.h;
     const name = document.createElement('strong'); name.textContent = t.name;
     const info = document.createElement('small');
@@ -994,13 +1018,20 @@ $$('[data-filter]').forEach((b) => {
     renderGallery();
   };
 });
+$$('[data-theme]').forEach((b) => {
+  b.onclick = () => {
+    galleryTheme = b.dataset.theme;
+    $$('[data-theme]').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+    renderGallery();
+  };
+});
 async function renderResume() {
   let items = [];
   try {
     const keys = await idbKeys();
     items = (await Promise.all(keys.filter((k) => !String(k).startsWith('meta:')).map(async (key) => {
       const [lg, id] = key.includes(':') ? key.split(':') : ['pt', key];
-      const t = REGISTRY[id] && resolveTemplate(id, lg);
+      const t = resolveTemplate(id, lg);
       return t && { key, t, meta: (keys.includes('meta:' + key) && await idbGet('meta:' + key)) || {} };
     }))).filter(Boolean).sort((a, b) => (b.meta.ts || 0) - (a.meta.ts || 0));
   } catch (e) { /* tanpa IndexedDB, daftar disembunyikan */ }
