@@ -6,7 +6,8 @@
   var scripts = [
     'js/templates/atencao-2foto.js', 'js/templates/neon.js', 'js/templates/vintage.js',
     'js/templates/alerta-maximo.js', 'js/templates/korporat.js', 'js/templates/komik.js',
-    'js/templates/sirene.js', 'js/templates/atencao-1foto.js', 'js/templates/asli.js', 'js/app.js'
+    'js/templates/sirene.js', 'js/templates/atencao-1foto.js', 'js/templates/asli.js',
+    'js/lang-ms.js', 'js/app.js', 'js/gestures.js'
   ];
   function fetchText(url) {
     var ctrl = ('AbortController' in window) ? new AbortController() : null;
@@ -39,7 +40,7 @@
       if (el) {
         el.hidden = false;
         el.innerHTML = 'Editor gagal dimuat. Periksa koneksi, lalu ' +
-          '<button type="button" class="primary-btn" onclick="location.reload()">Coba Lagi</button>';
+          '<button type="button" class="btn btn-primary" onclick="location.reload()">Coba lagi</button>';
       }
     });
 })();

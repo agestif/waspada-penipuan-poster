@@ -109,8 +109,8 @@
         fontStyle: 'italic', fontSize: 37, fill: '#fff', lineHeight: 1.1,
       });
       t.styles = {};
-      for (const [ln, from, to] of it.hl) {
-        t.styles[ln] = {};
+      for (const [ln, from, to] of api.highlight(it.txt, it.hl)) {
+        t.styles[ln] = t.styles[ln] || {};
         for (let i = from; i <= to; i++) t.styles[ln][i] = { fill: YELLOW };
       }
       add(t, { role: it.role });

@@ -154,7 +154,7 @@
     rule(1732);
     add(text('PROTEJA-SE! Desconfie, denuncie e ajude a evitar novos golpes.', {
       left: 128, top: 1772, width: 1280, textAlign: 'center',
-      fontFamily: 'Playfair Display', fontWeight: 700, fontSize: 44, fill: INK,
+      fontFamily: 'Playfair Display', fontWeight: 700, fontSize: 40, fill: INK,
     }), { role: 'texto' });
     add(rect({ left: 128, top: 1848, width: 1280, height: 92, fill: MAROON }),
       { role: 'banner', nome: 'Pita bawah' });

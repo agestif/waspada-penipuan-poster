@@ -1,11 +1,10 @@
 'use strict';
 /* Waspada Penipuan — Editor Poster
-   Website dan UI bahasa Indonesia. Isi poster bahasa Portugis Brasil.
+   UI bahasa Indonesia. Isi poster bahasa Portugis Brasil atau Melayu (js/lang-ms.js).
    Template didefinisikan di js/templates/*.js sebagai objek hidup Fabric. */
 
 const $ = (s) => document.querySelector(s);
-const params = new URLSearchParams(location.search);
-const SAMPLE = params.has('sample');
+const $$ = (s) => [...document.querySelectorAll(s)];
 
 const TEMPLATE_ORDER = [
   'asli-atencao-2foto', 'asli-neon', 'asli-vintage', 'asli-alerta-maximo',
@@ -14,54 +13,122 @@ const TEMPLATE_ORDER = [
   'korporat', 'komik', 'sirene', 'atencao-1foto',
 ];
 const REGISTRY = window.POSTER_TEMPLATES || {};
+const LANGS = window.POSTER_LANGS || {};
+const LANG_NAMES = { pt: 'Português', ms: 'Melayu' };
 
 let W = 1536, H = 2048;
-let current = null; // definisi template aktif
+let current = null;      // definisi template aktif (sudah sesuai bahasa)
+let lang = 'pt';         // bahasa isi poster
+let sampleMode = false;  // ?sample=1: contoh fiktif, tidak pernah disimpan
+let ready = false;       // editor selesai dimuat dan boleh disimpan
 let restoring = false;
+let openSeq = 0;         // naik tiap pindah halaman; pekerjaan lama yang telat dibuang
 let userZoom = 1;
-let uid = 1;
-const nextId = (p) => p + '-' + (uid++);
 const slots = new Map();
+const STALE = new Error('dibatalkan karena pindah halaman');
+
+const store = {
+  get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
+  set(k, v) { localStorage.setItem(k, v); },
+  del(k) { try { localStorage.removeItem(k); } catch (e) { /* abaikan */ } },
+};
 
 const canvas = new fabric.Canvas('poster', {
-  width: W, height: H, backgroundColor: '#050505',
+  width: W, height: H, backgroundColor: '#050505', selection: false,
   preserveObjectStacking: true, stopContextMenu: true, fireRightClick: false,
 });
 fabric.Object.prototype.set({
-  transparentCorners: false, cornerColor: '#ffee00', cornerStrokeColor: '#000',
-  borderColor: '#ffee00', cornerSize: 26, cornerStyle: 'circle',
-  borderScaleFactor: 2.5, padding: 4,
+  transparentCorners: false, cornerColor: '#ffffff', cornerStrokeColor: '#1746c7',
+  borderColor: '#1746c7', cornerSize: 12, touchCornerSize: 36, cornerStyle: 'circle',
+  borderScaleFactor: 2, padding: 4,
+});
+/* gagang atas dan bawah menutupi elemen kecil di layar HP; sudut dan sisi sudah cukup */
+['mt', 'mb'].forEach((k) => {
+  [fabric.Object, fabric.Textbox].forEach((c) => {
+    if (c.prototype.controls[k]) c.prototype.controls[k].visible = false;
+  });
 });
 
+function nextId(prefix) {
+  let n = 1;
+  while (slots.has(prefix + '-' + n)) n++;
+  return prefix + '-' + n;
+}
 function tag(obj, data) { obj.data = Object.assign({}, obj.data || {}, data); return obj; }
 function shadow(color, blur, ox, oy) { return new fabric.Shadow({ color, blur, offsetX: ox, offsetY: oy }); }
-function text(str, o) {
+function rect(o) { return new fabric.Rect(o); }
+function add(o, data) { if (data) tag(o, data); canvas.add(o); return o; }
+
+/* ---------------- teks, bahasa, dan ukuran huruf ---------------- */
+function tr(str, lg) {
+  const dict = LANGS[lg || lang];
+  return (dict && dict.text[str]) || str;
+}
+function plainText(str, o) {
   return new fabric.Textbox(str, Object.assign({
     fontFamily: 'Barlow', fontWeight: 600, fill: '#fff',
     lineHeight: 1.04, paintFirst: 'stroke',
   }, o));
 }
-function rect(o) { return new fabric.Rect(o); }
-function add(o, data) { if (data) tag(o, data); canvas.add(o); return o; }
-const TRANSPARENT_PX = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8Xw8AAwMCAO+ip1sAAAAASUVORK5CYII=';
-function loadImg(src, strict) {
+function lineWidth(t) { return Math.max(...t._textLines.map((_, i) => t.getLineWidth(i))); }
+/* kecilkan huruf sampai teks muat di kotaknya; huruf kembali membesar kalau teks memendek */
+function fitText(t, box) {
+  const base = box.base || t.fontSize;
+  const floor = Math.max(12, base * (box.floor || 0.4));
+  const maxW = Math.max(box.maxW || 0, box.width) + 1;
+  let size = base;
+  t.set({ splitByGrapheme: false });
+  for (;;) {
+    t.set({ fontSize: size, width: box.width });
+    if ((t.height <= box.maxH && t.width <= maxW && !(box.oneLine && t._textLines.length > 1) && !(box.maxLine && lineWidth(t) > box.maxLine)) || size <= floor) break;
+    size = Math.max(floor, size - 1);
+  }
+  if (t.width > maxW) t.set({ splitByGrapheme: true, width: box.width });
+  t.setCoords();
+}
+/* teks template: diterjemahkan, lalu dipaskan ke ruang teks Portugis aslinya */
+function text(str, o) {
+  const s = tr(str);
+  if (s === str || !o.width) return plainText(s, o);
+  const ref = plainText(str, o), t = plainText(s, o);
+  /* judul besar dan teks yang direntang boleh keluar kotaknya, jadi patokannya lebar aslinya */
+  const big = o.fontSize >= 100 || (o.scaleX || 1) !== 1;
+  fitText(t, { width: o.width, maxW: ref.width, maxH: ref.height + 1, maxLine: big ? lineWidth(ref) * ((o.scaleX || 1) !== 1 ? 1 : 1.06) : 0 });
+  if (o.textAlign === 'center' && t.height < ref.height) {
+    t.top += ((ref.height - t.height) / 2) * (t.scaleY || 1);
+  }
+  return t;
+}
+/* sorotan warna dalam teks: [baris, dari, sampai] */
+function highlight(str, ranges) {
+  const dict = LANGS[lang];
+  const words = dict && dict.highlight && dict.highlight[str];
+  if (!words) return ranges;
+  const out = [];
+  tr(str).split('\n').forEach((line, ln) => words.forEach((w) => {
+    const i = line.indexOf(w);
+    if (i >= 0) out.push([ln, i, i + w.length - 1]);
+  }));
+  return out;
+}
+
+function loadImgOnce(src) {
   return new Promise((res, rej) => {
-    let done = false;
-    const finish = (img, err) => {
-      if (done) return; done = true;
-      if (img) { res(img); return; }
-      if (strict) { rej(err || new Error(src)); return; }
-      /* aset ornamen lambat/gagal: poster tetap tampil tanpa ornamen itu */
-      fabric.Image.fromURL(TRANSPARENT_PX, (px) => res(px), {});
-    };
-    const timer = setTimeout(() => finish(null, new Error('timeout ' + src)), 6000);
-    fabric.Image.fromURL(src, (img) => { clearTimeout(timer); finish(img); },
-      { crossOrigin: 'anonymous' });
+    const timer = setTimeout(() => rej(new Error('timeout ' + src.slice(0, 80))), 15000);
+    fabric.Image.fromURL(src, (img, isError) => {
+      clearTimeout(timer);
+      if (isError || !img || !img.width) rej(new Error('gambar gagal: ' + src.slice(0, 80)));
+      else res(img);
+    }, { crossOrigin: 'anonymous' });
   });
 }
+/* gagal = lempar error. Poster tanpa potongan gambar tidak boleh ikut tersimpan. */
+function loadImg(src) { return loadImgOnce(src).catch(() => loadImgOnce(src)); }
 function withTimeout(promise, ms, label) {
+  let timer;
   return Promise.race([promise,
-    new Promise((_, rej) => setTimeout(() => rej(new Error(label || 'timeout')), ms))]);
+    new Promise((_, rej) => { timer = setTimeout(() => rej(new Error(label || 'timeout')), ms); }),
+  ]).finally(() => clearTimeout(timer));
 }
 
 /* sapuan kuas kering: tepi sobek + serabut tinta di ujung */
@@ -100,7 +167,9 @@ function brush(x, y, w, h, fill, seed) {
   return new fabric.Group(parts, { objectCaching: false });
 }
 
-/* ---------------- slot foto ---------------- */
+/* ---------------- slot foto ----------------
+   Koordinat foto dihitung di ruang lokal slot (titik nol = sudut kiri atas,
+   sumbu ikut miring), jadi batas geser benar juga untuk bingkai miring. */
 const SLOT_DEFAULTS = {
   inset: 27, borderInset: 14, radius: 44, innerRadius: 26,
   frameFill: '#101010', frameStroke: '#f40000', frameStrokeWidth: 13,
@@ -108,35 +177,55 @@ const SLOT_DEFAULTS = {
   placeholderFill: '#c9c9c9', placeholderTextFill: '#7a7a7a',
   angle: 0, labelSize: 54,
 };
+const MAX_PHOTO_ZOOM = 3;
+const rot = (p, deg) => {
+  const a = deg * Math.PI / 180, c = Math.cos(a), s = Math.sin(a);
+  return { x: p.x * c - p.y * s, y: p.x * s + p.y * c };
+};
+const slotAngle = (slot) => (slot.geom.clipPoints ? 0 : slot.geom.angle || 0);
+function toSlotLocal(slot, p) { return rot({ x: p.x - slot.x, y: p.y - slot.y }, -slotAngle(slot)); }
+function fromSlotLocal(slot, l) {
+  const r = rot(l, slotAngle(slot));
+  return { x: slot.x + r.x, y: slot.y + r.y };
+}
+function layoutSlotParts(slot) {
+  const g = slot.geom, a = g.angle || 0;
+  const at = (x, y) => { const p = fromSlotLocal(slot, { x, y }); return { left: p.x, top: p.y, angle: a }; };
+  slot.frame.set(Object.assign(at(-g.inset, -g.inset), {
+    width: slot.w + g.inset * 2, height: slot.h + g.inset * 2, scaleX: 1, scaleY: 1,
+  }));
+  if (slot.placeholderBg) slot.placeholderBg.set(Object.assign(at(0, 0), { width: slot.w, height: slot.h }));
+  if (slot.placeholder) slot.placeholder.set(Object.assign(at(0, slot.h / 2 - g.labelSize * 0.8), { width: slot.w }));
+  if (slot.border) {
+    slot.border.set(Object.assign(at(-g.borderInset, -g.borderInset), {
+      width: slot.w + g.borderInset * 2, height: slot.h + g.borderInset * 2, scaleX: 1, scaleY: 1,
+    }));
+  }
+  slotParts(slot).forEach((o) => o.setCoords());
+}
+function slotParts(slot) {
+  return [slot.frame, slot.placeholderBg, slot.placeholder, slot.image, slot.border].filter(Boolean);
+}
 function createSlot(id, x, y, w, h, label, opts) {
   const g = Object.assign({}, SLOT_DEFAULTS, opts || {});
-  const frame = rect({
-    left: x - g.inset, top: y - g.inset, width: w + g.inset * 2, height: h + g.inset * 2,
-    rx: g.radius, ry: g.radius, fill: g.frameFill,
-    stroke: g.frameStroke, strokeWidth: g.frameStrokeWidth, angle: g.angle,
-  });
-  tag(frame, { role: 'slot-frame', slotId: id, geom: g, label, nome: 'Bingkai foto' });
-  const placeholderBg = rect({
-    left: x, top: y, width: w, height: h, rx: g.innerRadius, ry: g.innerRadius,
-    fill: g.placeholderFill, angle: g.angle, selectable: false, evented: false,
-  });
-  tag(placeholderBg, { role: 'slot-placeholder-bg', slotId: id });
-  const placeholder = text(label, {
-    left: x, top: y + h / 2 - g.labelSize * 0.8, width: w, textAlign: 'center',
-    fontFamily: 'Barlow Condensed', fontWeight: 700, fontSize: g.labelSize,
-    fill: g.placeholderTextFill, angle: g.angle, selectable: false, evented: false,
-  });
-  tag(placeholder, { role: 'slot-placeholder', slotId: id });
-  const border = rect({
-    left: x - g.borderInset, top: y - g.borderInset,
-    width: w + g.borderInset * 2, height: h + g.borderInset * 2,
+  const off = { selectable: false, evented: false };
+  const frame = tag(rect({
+    rx: g.radius, ry: g.radius, fill: g.frameFill, stroke: g.frameStroke, strokeWidth: g.frameStrokeWidth,
+  }), { role: 'slot-frame', slotId: id, geom: g, label, nome: 'Bingkai foto' });
+  const placeholderBg = tag(rect(Object.assign({
+    rx: g.innerRadius, ry: g.innerRadius, fill: g.placeholderFill,
+  }, off)), { role: 'slot-placeholder-bg', slotId: id });
+  const placeholder = tag(text(label, Object.assign({
+    width: w, textAlign: 'center', fontFamily: 'Barlow Condensed', fontWeight: 700,
+    fontSize: g.labelSize, fill: g.placeholderTextFill,
+  }, off)), { role: 'slot-placeholder', slotId: id });
+  const border = tag(rect(Object.assign({
     rx: g.radius - 10, ry: g.radius - 10, fill: 'rgba(0,0,0,0)',
     stroke: g.borderStroke, strokeWidth: g.borderStrokeWidth,
-    angle: g.angle, selectable: false, evented: false,
-  });
-  tag(border, { role: 'slot-border', slotId: id });
-  canvas.add(frame, placeholderBg, placeholder, border);
+  }, off)), { role: 'slot-border', slotId: id });
   const slot = { id, x, y, w, h, geom: g, label, frame, border, placeholder, placeholderBg, image: null, zoom: 1 };
+  layoutSlotParts(slot);
+  canvas.add(frame, placeholderBg, placeholder, border);
   slots.set(id, slot);
   return slot;
 }
@@ -149,105 +238,124 @@ function createRawSlot(id, x, y, w, h, angle, radius, clipPoints) {
     angle: angle || 0, labelSize: 44,
     clipPoints: clipPoints ? clipPoints.map((pt) => ({ x: pt[0], y: pt[1] })) : null,
   });
+  const clear = { fill: 'rgba(0,0,0,0)', stroke: 'rgba(0,0,0,0)', strokeWidth: 0 };
   const frame = g.clipPoints
-    ? new fabric.Polygon(g.clipPoints, {
-      fill: 'rgba(0,0,0,0)', stroke: 'rgba(0,0,0,0)', strokeWidth: 0, objectCaching: false,
-    })
-    : rect({
-      left: x, top: y, width: w, height: h, rx: g.radius, ry: g.radius,
-      fill: 'rgba(0,0,0,0)', stroke: 'rgba(0,0,0,0)', strokeWidth: 0, angle: g.angle,
-    });
+    ? new fabric.Polygon(g.clipPoints, Object.assign({ objectCaching: false }, clear))
+    : rect(Object.assign({ left: x, top: y, width: w, height: h, rx: g.radius, ry: g.radius, angle: g.angle }, clear));
   tag(frame, { role: 'slot-frame', slotId: id, geom: g, label: 'FOTO', nome: 'Kotak foto' });
-  const placeholderBg = rect({ left: x, top: y, width: w, height: h, fill: 'rgba(0,0,0,0)', angle: g.clipPoints ? 0 : g.angle, selectable: false, evented: false, visible: false });
-  tag(placeholderBg, { role: 'slot-placeholder-bg', slotId: id });
-  const placeholder = text('', { left: x, top: y, width: w, fontSize: 10, angle: g.clipPoints ? 0 : g.angle, selectable: false, evented: false, visible: false });
-  tag(placeholder, { role: 'slot-placeholder', slotId: id });
-  const border = rect({ left: x, top: y, width: w, height: h, fill: 'rgba(0,0,0,0)', stroke: 'rgba(0,0,0,0)', strokeWidth: 0, angle: g.clipPoints ? 0 : g.angle, selectable: false, evented: false, visible: false });
-  tag(border, { role: 'slot-border', slotId: id });
-  canvas.add(frame, placeholderBg, placeholder, border);
-  const slot = { id, x, y, w, h, geom: g, label: 'FOTO', frame, border, placeholder, placeholderBg, image: null, zoom: 1 };
+  const hidden = Object.assign({ left: x, top: y, width: w, height: h, selectable: false, evented: false, visible: false }, clear);
+  const placeholderBg = tag(rect(hidden), { role: 'slot-placeholder-bg', slotId: id });
+  const border = tag(rect(hidden), { role: 'slot-border', slotId: id });
+  canvas.add(frame, placeholderBg, border);
+  const slot = { id, x, y, w, h, geom: g, label: 'FOTO', frame, border, placeholder: null, placeholderBg, image: null, zoom: 1 };
   slots.set(id, slot);
   return slot;
 }
-function clampImage(slot) {
-  const img = slot.image; if (!img || (slot.geom.angle && !slot.geom.clipPoints)) return;
+
+function imageBaseScale(slot) { return Math.max(slot.w / slot.image.width, slot.h / slot.image.height); }
+function slotClip(slot) {
+  if (slot.geom.clipPoints) {
+    return new fabric.Polygon(slot.geom.clipPoints, { absolutePositioned: true, objectCaching: false });
+  }
+  return new fabric.Rect({
+    left: slot.x, top: slot.y, width: slot.w, height: slot.h,
+    rx: slot.geom.innerRadius, ry: slot.geom.innerRadius,
+    angle: slotAngle(slot), absolutePositioned: true,
+  });
+}
+/* taruh foto dengan sudut kiri atas di titik lokal, dijaga supaya bingkai selalu penuh */
+function placeImage(slot, local) {
+  const img = slot.image;
   const iw = img.width * img.scaleX, ih = img.height * img.scaleY;
-  img.left = Math.min(slot.x, Math.max(slot.x + slot.w - iw, img.left));
-  img.top = Math.min(slot.y, Math.max(slot.y + slot.h - ih, img.top));
+  const p = fromSlotLocal(slot, {
+    x: Math.min(0, Math.max(slot.w - iw, local.x)),
+    y: Math.min(0, Math.max(slot.h - ih, local.y)),
+  });
+  img.set({ left: p.x, top: p.y });
   img.setCoords();
 }
-function fitImage(slot, keepCenter) {
+function clampImage(slot) {
+  if (slot.image) placeImage(slot, toSlotLocal(slot, { x: slot.image.left, y: slot.image.top }));
+}
+/* titik pada foto (0..1) yang berada di bawah titik kanvas p */
+function imagePointAt(slot, p) {
+  const img = slot.image, l = toSlotLocal(slot, p), o = toSlotLocal(slot, { x: img.left, y: img.top });
+  return { u: (l.x - o.x) / (img.width * img.scaleX), v: (l.y - o.y) / (img.height * img.scaleY) };
+}
+function slotCenter(slot) { return fromSlotLocal(slot, { x: slot.w / 2, y: slot.h / 2 }); }
+/* zoom dengan titik foto `anchor` tetap di bawah titik kanvas p */
+function zoomSlotAt(slot, zoom, p, anchor) {
   const img = slot.image; if (!img) return;
-  const cx = keepCenter ? img.left + (img.width * img.scaleX) / 2 : slot.x + slot.w / 2;
-  const cy = keepCenter ? img.top + (img.height * img.scaleY) / 2 : slot.y + slot.h / 2;
-  const base = Math.max(slot.w / img.width, slot.h / img.height);
-  const sc = base * slot.zoom;
-  img.set({ scaleX: sc, scaleY: sc, angle: slot.geom.clipPoints ? 0 : (slot.geom.angle || 0) });
-  img.left = cx - (img.width * sc) / 2;
-  img.top = cy - (img.height * sc) / 2;
-  img.clipPath = slot.geom.clipPoints
-    ? new fabric.Polygon(slot.geom.clipPoints, { absolutePositioned: true, objectCaching: false })
-    : new fabric.Rect({
-      left: slot.x, top: slot.y, width: slot.w, height: slot.h,
-      rx: slot.geom.innerRadius, ry: slot.geom.innerRadius,
-      angle: slot.geom.angle || 0, absolutePositioned: true,
-    });
-  clampImage(slot);
+  anchor = anchor || imagePointAt(slot, p);
+  slot.zoom = Math.min(MAX_PHOTO_ZOOM, Math.max(1, zoom));
+  const sc = imageBaseScale(slot) * slot.zoom;
+  img.set({ scaleX: sc, scaleY: sc, angle: slotAngle(slot) });
+  const l = toSlotLocal(slot, p);
+  placeImage(slot, { x: l.x - anchor.u * img.width * sc, y: l.y - anchor.v * img.height * sc });
   canvas.requestRenderAll();
 }
-async function setSlotImage(slotId, src) {
-  const slot = slots.get(slotId); if (!slot) return;
-  const img = await loadImg(src, true);
-  if (slot.image) canvas.remove(slot.image);
-  img.set({ lockRotation: true, hasRotatingPoint: false });
-  tag(img, { role: 'slot-image', slotId, nome: 'Foto' });
-  slot.image = img; slot.zoom = 1;
-  const idx = canvas.getObjects().indexOf(slot.border);
-  canvas.insertAt(img, Math.max(0, idx), false);
-  slot.placeholder.visible = false;
-  if (slot.placeholderBg) slot.placeholderBg.visible = false;
-  fitImage(slot, false);
-  syncZoomSliders();
-  refreshPhotoStatus();
-  applySimpleMode();
-  commit();
+function fitImage(slot, anchor) {
+  if (!slot.image) return;
+  slot.image.clipPath = slotClip(slot);
+  zoomSlotAt(slot, slot.zoom, slotCenter(slot), anchor || { u: 0.5, v: 0.5 });
 }
+function setPlaceholderVisible(slot, on) {
+  if (slot.geom.clipPoints || slot.geom.inset === 0) return; // slot template asli tidak punya placeholder
+  if (slot.placeholder) slot.placeholder.visible = on;
+  if (slot.placeholderBg) slot.placeholderBg.visible = on;
+}
+async function setSlotImage(slotId, src, view) {
+  const seq = openSeq;
+  const img = await loadImg(src);
+  const slot = slots.get(slotId);
+  if (seq !== openSeq || !slot) throw STALE;
+  if (slot.image) canvas.remove(slot.image);
+  tag(img, { role: 'slot-image', slotId, nome: 'Foto' });
+  slot.image = img;
+  slot.zoom = view ? view.zoom : 1;
+  fitImage(slot, view);
+  canvas.insertAt(img, Math.max(0, canvas.getObjects().indexOf(slot.border)), false);
+  setPlaceholderVisible(slot, false);
+  photoChanged();
+}
+function removeSlotImage(slot) {
+  if (!slot || !slot.image) return;
+  canvas.remove(slot.image);
+  slot.image = null; slot.zoom = 1;
+  setPlaceholderVisible(slot, true);
+  photoChanged();
+}
+function photoChanged() {
+  syncZoomSliders(); refreshPhotoStatus(); applyInteraction(); commit();
+}
+/* bingkai digeser, diubah ukurannya, atau diputar: semua bagian slot ikut */
 function syncSlotFromFrame(slot) {
   const f = slot.frame, g = slot.geom;
-  const nw = f.width * f.scaleX - g.inset * 2, nh = f.height * f.scaleY - g.inset * 2;
-  const nx = f.left + g.inset, ny = f.top + g.inset;
-  const dx = nx - slot.x, dy = ny - slot.y;
-  slot.x = nx; slot.y = ny; slot.w = nw; slot.h = nh;
-  f.set({ width: nw + g.inset * 2, height: nh + g.inset * 2, scaleX: 1, scaleY: 1 });
-  slot.border.set({
-    left: nx - g.borderInset, top: ny - g.borderInset,
-    width: nw + g.borderInset * 2, height: nh + g.borderInset * 2, scaleX: 1, scaleY: 1,
-  });
-  slot.placeholder.set({ left: nx, top: ny + nh / 2 - g.labelSize * 0.8, width: nw });
-  if (slot.placeholderBg) slot.placeholderBg.set({ left: nx, top: ny, width: nw, height: nh });
-  if (slot.image) { slot.image.left += dx; slot.image.top += dy; fitImage(slot, true); }
+  const anchor = slot.image ? imagePointAt(slot, slotCenter(slot)) : null;
+  const w = Math.max(60, f.width * f.scaleX - g.inset * 2), h = Math.max(60, f.height * f.scaleY - g.inset * 2);
+  g.angle = f.angle || 0;
+  const o = rot({ x: g.inset, y: g.inset }, g.angle);
+  Object.assign(slot, { x: f.left + o.x, y: f.top + o.y, w, h });
+  layoutSlotParts(slot);
+  if (slot.image) fitImage(slot, anchor);
   canvas.requestRenderAll();
 }
 
-/* plat nama + kota, isi poster Portugis */
+/* plat nama + kota */
 function namePlate(x, y, w, o) {
   o = o || {};
-  const h = o.h || 86;
+  const h = o.h || 86, angle = o.angle || 0, r = o.rx == null ? 16 : o.rx;
   add(rect({
-    left: x, top: y, width: w, height: h, rx: o.rx == null ? 16 : o.rx, ry: o.rx == null ? 16 : o.rx,
+    left: x, top: y, width: w, height: h, rx: r, ry: r,
     fill: o.fill || 'rgba(5,5,5,.94)', stroke: o.stroke || '#ffee00',
-    strokeWidth: o.strokeWidth == null ? 5 : o.strokeWidth, angle: o.angle || 0,
+    strokeWidth: o.strokeWidth == null ? 5 : o.strokeWidth, angle,
   }), { role: 'placa-nome', nome: 'Plat nama' });
-  add(text('NOME DA PESSOA', {
-    left: x + 16, top: y + h * 0.07, width: w - 32, textAlign: 'center',
-    fontFamily: o.font || 'Anton', fontSize: o.nameSize || 46, fill: o.nameFill || '#ffee00',
-    angle: o.angle || 0,
-  }), { role: 'nome' });
-  add(text('CIDADE', {
-    left: x + 16, top: y + h * 0.63, width: w - 32, textAlign: 'center',
-    fontFamily: o.cityFont || 'Barlow Condensed', fontWeight: 700,
-    fontSize: o.citySize || 30, fill: o.cityFill || '#fff', angle: o.angle || 0,
-  }), { role: 'cidade' });
+  const line = (str, dy, font, size, fill, role, extra) => add(plainText(tr(str), Object.assign({
+    left: x + 16, top: y + h * dy, width: w - 32, textAlign: 'center',
+    fontFamily: font, fontSize: size, fill, angle,
+  }, extra)), { role, baseSize: size });
+  line('NOME DA PESSOA', 0.07, o.font || 'Anton', o.nameSize || 46, o.nameFill || '#ffee00', 'nome');
+  line('CIDADE', 0.63, o.cityFont || 'Barlow Condensed', o.citySize || 30, o.cityFill || '#fff', 'cidade', { fontWeight: 700 });
 }
 function stickerGroup(label, w, h, o) {
   o = o || {};
@@ -263,10 +371,12 @@ function stickerGroup(label, w, h, o) {
   return new fabric.Group([bg, tx], { left: o.left || 0, top: o.top || 0, angle: o.angle || 0 });
 }
 
-function templateApi() {
+/* seq: hasil build yang telat (pengguna sudah pindah) tidak boleh masuk kanvas */
+function templateApi(seq) {
+  const guard = (fn) => (...a) => { if (seq !== openSeq) throw STALE; return fn(...a); };
   return {
-    W, H, canvas, fabric, text, rect, brush, add, tag, shadow, loadImg,
-    createSlot, createRawSlot, namePlate, stickerGroup,
+    W, H, canvas, fabric, text, rect, brush, tag, shadow, loadImg, stickerGroup, highlight,
+    add: guard(add), createSlot: guard(createSlot), createRawSlot: guard(createRawSlot), namePlate: guard(namePlate),
     circle: (o) => new fabric.Circle(o),
     polygon: (pts, o) => new fabric.Polygon(pts, o),
     line: (pts, o) => new fabric.Line(pts, o),
@@ -274,898 +384,1277 @@ function templateApi() {
   };
 }
 
-/* ---------------- galeri ---------------- */
-let galleryFilter = 'asli';
-function renderGallery() {
-  const q = ($('#gallery-search').value || '').trim().toLowerCase();
-  const grid = $('#gallery-grid');
-  grid.innerHTML = '';
-  let shown = 0;
-  TEMPLATE_ORDER.forEach((id) => {
-    const t = REGISTRY[id]; if (!t) return;
-    if ((t.group || 'nama') !== galleryFilter) return;
-    const hay = (t.name + ' ' + t.desc + ' ' + (t.keywords || '')).toLowerCase();
-    if (q && !hay.includes(q)) return;
-    shown++;
-    const card = document.createElement('article');
-    card.className = 'tpl-card';
-    card.innerHTML =
-      '<div class="tpl-thumb"><img alt="" loading="lazy" src="' + (t.thumb || ('assets/img/thumb-' + id + '.jpg')) + '"></div>' +
-      '<div class="tpl-body"><span class="tpl-badge">' + t.photos + ' Foto</span><h3></h3><p></p>' +
-      '<button class="tpl-btn">Pakai Template</button></div>';
-    card.querySelector('h3').textContent = t.name;
-    card.querySelector('p').textContent = t.desc;
-    card.querySelector('img').alt = 'Contoh template ' + t.name;
-    card.querySelector('img').onerror = (e) => { e.target.style.display = 'none'; };
-    card.querySelector('.tpl-btn').onclick = () => openTemplate(id, true);
-    card.querySelector('.tpl-thumb').onclick = () => openTemplate(id, true);
-    grid.appendChild(card);
+/* ---------------- template per bahasa ----------------
+   Template "asli" adalah gambar dengan teks Portugis menyatu. Versi Melayunya
+   memakai template hidup dari desain yang sama, tanpa plat nama. */
+function resolveTemplate(id, lg) {
+  const own = REGISTRY[id];
+  if (!own) return null;
+  if (lg === 'pt' || !LANGS[lg]) {
+    return Object.assign({}, own, { lang: 'pt', thumb: own.thumb || 'assets/img/thumb-' + id + '.jpg' });
+  }
+  const simple = own.mode === 'foto';
+  const live = REGISTRY[id.replace(/^asli-/, '')];
+  return Object.assign({}, live, {
+    id, lang: lg, name: own.name, desc: own.desc, keywords: own.keywords, group: own.group,
+    mode: own.mode, modoDefault: tr(live.modoDefault, lg),
+    thumb: 'assets/img/thumb-' + lg + '-' + id + '.jpg',
+    async build(api) {
+      await live.build(api);
+      if (simple) ['placa-nome', 'nome', 'cidade'].forEach((r) => { const o = byRole(r); if (o) canvas.remove(o); });
+    },
   });
-  $('#gallery-empty').hidden = shown > 0;
-  $('#gallery-count').textContent = TEMPLATE_ORDER.filter((id) => REGISTRY[id]).length + ' template';
 }
-$('#gallery-search').addEventListener('input', renderGallery);
-document.querySelectorAll('.filter-btn').forEach((b) => {
-  b.onclick = () => {
-    galleryFilter = b.dataset.filter;
-    document.querySelectorAll('.filter-btn').forEach((x) => x.classList.toggle('active', x === b));
-    renderGallery();
-  };
-});
+const projectKey = (t) => (t.lang === 'pt' ? t.id : t.lang + ':' + t.id);
+const isSimple = () => !!current && current.mode === 'foto';
 
-/* ---------------- buka template ---------------- */
-const undoHistory = { stack: [], idx: -1 };
-/* v5: layout frame 2 foto berubah (orang vertikal, bukti horizontal),
-   snapshot lama tidak dipulihkan utuh, hanya teks dan fotonya diambil */
-function storageKey(kind) { return 'poster-v5-' + kind + '-' + (current ? current.id : 'umum'); }
-function legacyKey(kind) { return 'poster-v4-' + kind + '-' + (current ? current.id : 'umum'); }
-
+/* ---------------- penyimpanan ---------------- */
 let idbPromise = null;
 function idb() {
   if (!idbPromise) {
-    idbPromise = new Promise((res, rej) => {
+    idbPromise = withTimeout(new Promise((res, rej) => {
       if (!window.indexedDB) { rej(new Error('tanpa IndexedDB')); return; }
       const rq = indexedDB.open('waspada-penipuan', 1);
       rq.onupgradeneeded = () => rq.result.createObjectStore('proyek');
       rq.onsuccess = () => res(rq.result);
       rq.onerror = () => rej(rq.error);
-    });
+    }), 4000, 'IndexedDB timeout');
   }
   return idbPromise;
 }
-async function idbGet(key) {
+async function idbRun(mode, fn) {
   const db = await idb();
   return new Promise((res, rej) => {
-    const rq = db.transaction('proyek').objectStore('proyek').get(key);
-    rq.onsuccess = () => res(rq.result || null);
-    rq.onerror = () => rej(rq.error);
+    const tx = db.transaction('proyek', mode);
+    const rq = fn(tx.objectStore('proyek'));
+    tx.oncomplete = () => res(rq.result);
+    tx.onerror = tx.onabort = () => rej(tx.error || new Error('IndexedDB gagal'));
   });
 }
-async function idbSet(key, val) {
-  const db = await idb();
-  return new Promise((res, rej) => {
-    const tx = db.transaction('proyek', 'readwrite');
-    tx.objectStore('proyek').put(val, key);
-    tx.oncomplete = () => res(true);
-    tx.onerror = () => rej(tx.error);
-  });
+const idbGet = (k) => idbRun('readonly', (s) => s.get(k));
+const idbSet = (k, v) => idbRun('readwrite', (s) => s.put(v, k));
+const idbDel = (k) => idbRun('readwrite', (s) => s.delete(k));
+const idbKeys = () => idbRun('readonly', (s) => s.getAllKeys());
+
+const localKey = (kind, key) => 'poster-v5-' + kind + '-' + key;
+const legacyKey = (kind, key) => 'poster-v4-' + kind + '-' + key;
+function parseJSON(s) { try { return JSON.parse(s) || {}; } catch (e) { return {}; } }
+
+async function loadProject(key) {
+  try {
+    const rec = await idbGet(key);
+    if (rec && rec.snapshot) return rec;
+  } catch (e) { /* IndexedDB tidak tersedia, pakai localStorage */ }
+  const snap = store.get(localKey('proyek', key));
+  if (snap) return { snapshot: snap, quick: parseJSON(store.get(localKey('cepat', key))) };
+  /* v4: tata letak lama, hanya teks dan fotonya yang diambil */
+  const old = store.get(legacyKey('proyek', key));
+  if (old) return { snapshot: null, photosFrom: old, quick: parseJSON(store.get(legacyKey('cepat', key))) };
+  return null;
 }
-async function idbDel(key) {
-  const db = await idb();
-  return new Promise((res, rej) => {
-    const tx = db.transaction('proyek', 'readwrite');
-    tx.objectStore('proyek').delete(key);
-    tx.oncomplete = () => res(true);
-    tx.onerror = () => rej(tx.error);
-  });
+async function deleteProject(key) {
+  await Promise.all([idbDel(key), idbDel('meta:' + key)]).catch(() => {});
+  ['proyek', 'cepat'].forEach((k) => { store.del(localKey(k, key)); store.del(legacyKey(k, key)); });
 }
-function setAutosaveStatus(msg, ok) {
-  const el = $('#autosave-status'); if (!el) return;
-  el.textContent = msg;
-  el.style.color = ok === false ? '#ff9b9b' : '#7ee787';
+async function saveProject(key, rec) {
+  try {
+    await idbSet(key, rec);
+  } catch (e) {
+    store.set(localKey('proyek', key), rec.snapshot);
+    store.set(localKey('cepat', key), JSON.stringify(rec.quick));
+  }
 }
 function extractSlotPhotos(json) {
   const out = {};
-  try {
-    const o = JSON.parse(json);
-    (o.objects || []).forEach((ob) => {
-      if (ob && ob.data && ob.data.role === 'slot-image' && ob.src && ob.src.length > 100) {
-        out[ob.data.slotId] = ob.src;
-      }
-    });
-  } catch (e) { /* abaikan */ }
+  (parseJSON(json).objects || []).forEach((ob) => {
+    if (ob && ob.data && ob.data.role === 'slot-image' && ob.src && ob.src.length > 100) out[ob.data.slotId] = ob.src;
+  });
   return out;
 }
-
 function validSaved(json) {
-  try {
-    const o = JSON.parse(json);
-    if (!o || !Array.isArray(o.objects) || o.objects.length < 3) return false;
-    const roles = o.objects.map((ob) => ob && ob.data && ob.data.role);
-    return roles.includes('slot-frame');
-  } catch (e) { return false; }
-}
-let opening = false;
-function setEditorLoading(on, msg) {
-  const el = $('#editor-loading'); if (!el) return;
-  el.hidden = !on;
-  if (msg) $('#editor-loading-text').textContent = msg;
-  const retry = $('#btn-retry-open'); if (retry) retry.hidden = true;
-}
-function showOpenError(id) {
-  const el = $('#editor-loading'); if (!el) return;
-  el.hidden = false;
-  $('#editor-loading-text').textContent = 'Editor gagal dimuat. Periksa koneksi, lalu coba lagi.';
-  const retry = $('#btn-retry-open');
-  if (retry) { retry.hidden = false; retry.onclick = () => openTemplate(id, false); }
-}
-async function buildCurrent() {
-  restoring = true;
-  canvas.clear();
-  canvas.backgroundColor = current.bg || '#050505';
-  slots.clear();
-  await current.build(templateApi());
-  canvas.requestRenderAll();
-  restoring = false;
-}
-async function openTemplate(id, pushHash) {
-  const t = REGISTRY[id];
-  if (!t) { toast('Template belum tersedia.'); return; }
-  if (opening) return;
-  opening = true;
-  document.querySelectorAll('.tpl-btn').forEach((b) => { b.disabled = true; b.textContent = 'Memuat...'; });
-  current = t; W = t.w; H = t.h;
-  $('#view-gallery').hidden = true;
-  $('#view-editor').hidden = false;
-  document.body.classList.add('editing');
-  $('#editor-title').textContent = t.name;
-  const sub=$('#editor-subtitle'); if(sub) sub.textContent = t.photos + ' foto · ' + W + ' × ' + H;
-  $('#card-foto2').hidden = t.photos < 2;
-  const fotoOnly = t.mode === 'foto';
-  $('#step-data').hidden = fotoOnly;
-  $('#advanced-box').hidden = fotoOnly;
-  $('#step-foto-num').textContent = fotoOnly ? '1' : '2';
-  $('#step-save-num').textContent = fotoOnly ? '2' : '3';
-  $('#photo-note').textContent = fotoOnly
-    ? 'Cuma masukin foto doang. Sesudah masuk, geser fotonya langsung di poster, lalu simpan.'
-    : 'Foto orang masuk frame vertikal, foto bukti masuk frame horizontal. Sesudah masuk, geser fotonya langsung di poster.';
-  setAutosaveStatus('Tersimpan otomatis ✓');
-  setEditorLoading(true, 'Memuat template ' + t.name + '...');
-  if (pushHash) window.history.pushState(null, '', '#/editor/' + id);
-  userZoom = 1;
-
-  try {
-  let saved = null, quick = {}, legacyPhotos = {};
-  if (!SAMPLE && !params.has('reset')) {
-    try {
-      const rec = await idbGet(current.id);
-      if (rec) { saved = rec.snapshot || null; quick = rec.quick || {}; }
-    } catch (e) { /* IndexedDB tidak tersedia, pakai localStorage */ }
-    if (!saved) {
-      saved = localStorage.getItem(storageKey('proyek'));
-      try { quick = JSON.parse(localStorage.getItem(storageKey('cepat')) || '{}'); } catch (e) { quick = {}; }
-    }
-    if (!saved) {
-      const legacy = localStorage.getItem(legacyKey('proyek'));
-      if (legacy) legacyPhotos = extractSlotPhotos(legacy);
-      try {
-        const lq = JSON.parse(localStorage.getItem(legacyKey('cepat')) || '{}');
-        if (!quick.nome) quick = Object.assign({}, lq, quick);
-      } catch (e) { /* abaikan */ }
-    }
-  }
-  $('#in-nome').value = quick.nome || '';
-  $('#in-cidade').value = quick.cidade || '';
-  $('#in-modo').value = quick.modo || t.modoDefault || '';
-  if (saved && !validSaved(saved)) {
-    legacyPhotos = Object.assign({}, extractSlotPhotos(saved), legacyPhotos);
-    saved = null;
-  }
-  if (saved) {
-    try { await restore(saved); } catch (e) { await buildCurrent(); applyQuick(false); }
-  } else {
-    await buildCurrent();
-    if (!SAMPLE) {
-      applyQuick(false);
-      for (const sid of ['foto1', 'foto2']) {
-        if (legacyPhotos[sid] && slots.has(sid)) {
-          try { await setSlotImage(sid, legacyPhotos[sid]); } catch (e) { /* foto lama gagal, abaikan */ }
-        }
-      }
-    }
-  }
-  applySimpleMode();
-  refreshPhotoStatus();
-  fitStage();
-  undoHistory.stack = [snapshot()]; undoHistory.idx = 0; updateUndoBtns();
-  refreshPanel(); syncZoomSliders();
-  if (SAMPLE) await fillExample();
-  fitStage();
-  setEditorLoading(false);
-  window.__ready = true;
-  } catch (e) {
-    console.error(e);
-    showOpenError(id);
-  } finally {
-    opening = false;
-    document.querySelectorAll('.tpl-btn').forEach((b) => { b.disabled = false; b.textContent = 'Pakai Template'; });
-  }
-}
-function showGallery(pushHash) {
-  $('#view-editor').hidden = true;
-  $('#view-gallery').hidden = false;
-  document.body.classList.remove('editing');
-  if (pushHash) window.history.pushState(null, '', '#/');
-  renderGallery();
-}
-$('#btn-back').onclick = () => showGallery(true);
-window.addEventListener('popstate', () => route(false));
-function route(pushHash) {
-  const m = location.hash.match(/^#\/editor\/([\w-]+)/);
-  if (m && REGISTRY[m[1]]) openTemplate(m[1], false);
-  else showGallery(false);
+  const o = parseJSON(json).objects;
+  return Array.isArray(o) && o.length >= 3 && o.some((ob) => ob && ob.data && ob.data.role === 'slot-frame');
 }
 
-/* ---------------- riwayat / autosave ---------------- */
-let commitTimer = null;
+function setStatus(msg, bad) {
+  const el = $('#autosave-status');
+  el.textContent = msg;
+  el.classList.toggle('bad', !!bad);
+}
+function idleStatus(saved) {
+  setStatus(sampleMode ? 'Contoh, tidak disimpan' : saved ? 'Tersimpan di perangkat ini' : 'Belum ada perubahan');
+}
+
+/* ---------------- riwayat dan simpan otomatis ---------------- */
+const undoHistory = { stack: [], idx: -1 };
+let commitTimer = 0;
+let saveSeq = 0;
+let dirtyPreview = false;
 function snapshot() { return JSON.stringify(canvas.toJSON(['data'])); }
 function commit() {
-  if (restoring || !current) return;
+  if (!ready || restoring || !current) return;
   clearTimeout(commitTimer);
-  commitTimer = setTimeout(() => {
-    const s = snapshot();
-    if (undoHistory.stack[undoHistory.idx] === s) return;
-    undoHistory.stack = undoHistory.stack.slice(0, undoHistory.idx + 1);
-    undoHistory.stack.push(s);
-    if (undoHistory.stack.length > 40) undoHistory.stack.shift();
-    undoHistory.idx = undoHistory.stack.length - 1;
-    updateUndoBtns();
-    autosave(s);
-  }, 160);
+  commitTimer = setTimeout(flushCommit, 160);
 }
-function autosave(s) {
-  if (SAMPLE || !current) return;
-  if (canvas.getObjects().length < 3) return;
-  const quick = {
-    nome: $('#in-nome').value, cidade: $('#in-cidade').value, modo: $('#in-modo').value,
-  };
-  setAutosaveStatus('Menyimpan otomatis...');
-  idbSet(current.id, { snapshot: s, quick, ts: Date.now() })
-    .then(() => setAutosaveStatus('Tersimpan otomatis ✓'))
-    .catch(() => {
-      try {
-        localStorage.setItem(storageKey('proyek'), s);
-        localStorage.setItem(storageKey('cepat'), JSON.stringify(quick));
-        setAutosaveStatus('Tersimpan otomatis ✓');
-      } catch (e) {
-        setAutosaveStatus('Simpan otomatis gagal, tekan Simpan Poster', false);
-      }
-    });
+/* simpan perubahan yang masih menunggu; wajib dipanggil sebelum pindah template */
+function flushCommit() {
+  if (!commitTimer) return;
+  clearTimeout(commitTimer); commitTimer = 0;
+  if (!ready || restoring || !current) return;
+  const s = snapshot();
+  if (undoHistory.stack[undoHistory.idx] === s) return;
+  pushHistory(s);
+  autosave(s);
+}
+function pushHistory(s) {
+  undoHistory.stack = undoHistory.stack.slice(0, undoHistory.idx + 1);
+  undoHistory.stack.push(s);
+  if (undoHistory.stack.length > 30) undoHistory.stack.shift();
+  undoHistory.idx = undoHistory.stack.length - 1;
+  updateUndoBtns();
+}
+function quickValues() {
+  return { nome: $('#in-nome').value, cidade: $('#in-cidade').value, modo: $('#in-modo').value };
+}
+async function autosave(s) {
+  if (sampleMode || !current) return;
+  const key = projectKey(current), my = ++saveSeq, rec = { snapshot: s, quick: quickValues(), ts: Date.now() };
+  dirtyPreview = true;
+  setStatus('Menyimpan...');
+  try {
+    await saveProject(key, rec);
+    if (my === saveSeq) idleStatus(true);
+  } catch (e) {
+    if (my === saveSeq) setStatus('Gagal menyimpan. Unduh posternya sekarang', true);
+  }
+}
+/* gambar kecil untuk daftar "Lanjutkan" di galeri */
+function savePreview() {
+  if (!dirtyPreview || !ready || !current || sampleMode) return null;
+  dirtyPreview = false;
+  let preview = null;
+  try {
+    preview = canvas.toDataURL({ format: 'jpeg', quality: 0.75, multiplier: 260 / canvas.getWidth() });
+  } catch (e) { /* tanpa pratinjau pun tetap bisa dilanjutkan */ }
+  return idbSet('meta:' + projectKey(current), { ts: Date.now(), preview, nome: isSimple() ? '' : $('#in-nome').value.trim() }).catch(() => {});
+}
+function leaveProject() { flushCommit(); return savePreview(); }
+
+function enliven(objects) {
+  return withTimeout(new Promise((res) => fabric.util.enlivenObjects(objects, res, 'fabric')), 25000, 'proyek timeout');
 }
 async function restore(json) {
+  const seq = openSeq;
+  const want = parseJSON(json).objects || [];
   restoring = true;
   try {
-    await withTimeout(new Promise((res) => canvas.loadFromJSON(json, res)), 7000, 'restore timeout');
-  } catch (e) { restoring = false; throw e; }
-  canvas.backgroundColor = current.bg || '#050505';
-  rebuildSlots();
-  canvas.requestRenderAll();
-  restoring = false;
+    const objs = await enliven(want);
+    if (seq !== openSeq) throw STALE;
+    if (objs.length < want.length) throw new Error('sebagian gambar proyek gagal dimuat');
+    const add0 = canvas.renderOnAddRemove;
+    canvas.renderOnAddRemove = false;
+    canvas.clear();
+    canvas.backgroundColor = current.bg || '#050505';
+    canvas.add(...objs);
+    canvas.renderOnAddRemove = add0;
+    rebuildSlots();
+    canvas.requestRenderAll();
+  } finally {
+    if (seq === openSeq) restoring = false;
+  }
 }
 function rebuildSlots() {
   slots.clear();
   const objs = canvas.getObjects();
+  const part = (role, id) => objs.find((o) => o.data && o.data.role === role && o.data.slotId === id) || null;
   objs.filter((o) => o.data && o.data.role === 'slot-frame').forEach((f) => {
     const id = f.data.slotId;
-    const g = Object.assign({}, SLOT_DEFAULTS, f.data.geom || {});
-    const clipPoints = current && current.clipPolygons && current.clipPolygons[id];
-    if (clipPoints) g.clipPoints = clipPoints.map((pt) => ({ x: pt[0], y: pt[1] }));
-    const slot = {
-      id, geom: g, label: f.data.label || 'FOTO', frame: f,
-      x: f.left + g.inset, y: f.top + g.inset,
-      w: f.width * f.scaleX - g.inset * 2, h: f.height * f.scaleY - g.inset * 2,
-      border: objs.find((o) => o.data && o.data.role === 'slot-border' && o.data.slotId === id),
-      placeholder: objs.find((o) => o.data && o.data.role === 'slot-placeholder' && o.data.slotId === id),
-      placeholderBg: objs.find((o) => o.data && o.data.role === 'slot-placeholder-bg' && o.data.slotId === id),
-      image: objs.find((o) => o.data && o.data.role === 'slot-image' && o.data.slotId === id) || null,
-      zoom: 1,
-    };
-    if (clipPoints) {
-      slot.x = Math.min(...g.clipPoints.map((pt) => pt.x));
-      slot.y = Math.min(...g.clipPoints.map((pt) => pt.y));
-      slot.w = Math.max(...g.clipPoints.map((pt) => pt.x)) - slot.x;
-      slot.h = Math.max(...g.clipPoints.map((pt) => pt.y)) - slot.y;
-    }
-    if (slot.image && slot.image.width) {
-      const base = Math.max(slot.w / slot.image.width, slot.h / slot.image.height);
-      slot.zoom = Math.max(1, slot.image.scaleX / base);
-      slot.image.set({ lockRotation: true, hasRotatingPoint: false });
-      if (slot.placeholder) slot.placeholder.visible = false;
-      if (slot.placeholderBg) slot.placeholderBg.visible = false;
-      if (clipPoints) fitImage(slot, true);
-    }
-    slots.set(id, slot);
+    if (slots.has(id)) { splitDuplicateSlot(f, objs); return; }
+    registerSlot(f, id, part);
   });
-  syncZoomSliders();
 }
-async function undo() {
-  if (undoHistory.idx <= 0) return;
-  undoHistory.idx--;
-  await restore(undoHistory.stack[undoHistory.idx]);
-  updateUndoBtns(); autosave(undoHistory.stack[undoHistory.idx]);
+function registerSlot(f, id, part) {
+  const g = Object.assign({}, SLOT_DEFAULTS, f.data.geom || {});
+  f.data.geom = g;
+  const poly = current && current.clipPolygons && current.clipPolygons[id];
+  g.clipPoints = poly ? poly.map((pt) => ({ x: pt[0], y: pt[1] })) : null;
+  g.angle = poly ? 0 : f.angle || 0;
+  const o = rot({ x: g.inset, y: g.inset }, g.angle);
+  const slot = {
+    id, geom: g, label: f.data.label || 'FOTO', frame: f, zoom: 1,
+    x: f.left + o.x, y: f.top + o.y,
+    w: f.width * f.scaleX - g.inset * 2, h: f.height * f.scaleY - g.inset * 2,
+    border: part('slot-border', id), placeholder: part('slot-placeholder', id),
+    placeholderBg: part('slot-placeholder-bg', id), image: part('slot-image', id),
+  };
+  if (poly) {
+    const xs = g.clipPoints.map((p) => p.x), ys = g.clipPoints.map((p) => p.y);
+    slot.x = Math.min(...xs); slot.y = Math.min(...ys);
+    slot.w = Math.max(...xs) - slot.x; slot.h = Math.max(...ys) - slot.y;
+  }
+  slots.set(id, slot);
+  if (slot.image) {
+    slot.zoom = Math.min(MAX_PHOTO_ZOOM, Math.max(1, slot.image.scaleX / imageBaseScale(slot)));
+    setPlaceholderVisible(slot, false);
+    fitImage(slot, imagePointAt(slot, slotCenter(slot)));
+  }
 }
-async function redo() {
-  if (undoHistory.idx >= undoHistory.stack.length - 1) return;
-  undoHistory.idx++;
-  await restore(undoHistory.stack[undoHistory.idx]);
-  updateUndoBtns(); autosave(undoHistory.stack[undoHistory.idx]);
+/* proyek lama bisa berisi dua slot dengan ID sama: slot kedua diberi ID baru,
+   bagiannya dicari dari yang urutannya tepat sesudah bingkai itu */
+function splitDuplicateSlot(f, objs) {
+  const old = f.data.slotId, id = nextId('foto');
+  const after = objs.slice(objs.indexOf(f) + 1);
+  const taken = {};
+  const rolesOf = ['slot-placeholder-bg', 'slot-placeholder', 'slot-image', 'slot-border'];
+  for (const o of after) {
+    const d = o.data || {};
+    if (d.slotId !== old || !rolesOf.includes(d.role) || taken[d.role]) continue;
+    taken[d.role] = o; d.slotId = id;
+    if (d.role === 'slot-border') break;
+  }
+  f.data.slotId = id;
+  registerSlot(f, id, (role) => taken[role] || null);
 }
+async function travel(step) {
+  flushCommit();
+  const idx = undoHistory.idx + step;
+  if (!ready || restoring || idx < 0 || idx >= undoHistory.stack.length) return;
+  undoHistory.idx = idx;
+  updateUndoBtns();
+  try {
+    await restore(undoHistory.stack[idx]);
+  } catch (e) {
+    if (e !== STALE) { undoHistory.idx -= step; updateUndoBtns(); toast('Gagal memulihkan langkah itu. Coba lagi.'); }
+    return;
+  }
+  afterCanvasReplaced();
+  autosave(undoHistory.stack[idx]);
+}
+const undo = () => travel(-1);
+const redo = () => travel(1);
 function updateUndoBtns() {
   $('#btn-undo').disabled = undoHistory.idx <= 0;
   $('#btn-redo').disabled = undoHistory.idx >= undoHistory.stack.length - 1;
 }
+/* kanvas diganti utuh (urungkan, buka proyek): samakan semua kontrol dengan isinya */
+function afterCanvasReplaced() {
+  syncQuickFromCanvas();
+  applyInteraction(); refreshPhotoStatus(); refreshPanel(); syncZoomSliders();
+}
 
-/* ---------------- pas layar ---------------- */
+/* ---------------- isi teks cepat ---------------- */
+function byRole(role) { return canvas.getObjects().find((o) => o.data && o.data.role === role); }
+const QUICK = [
+  { role: 'nome', input: '#in-nome', empty: () => tr('NOME DA PESSOA') },
+  { role: 'cidade', input: '#in-cidade', empty: () => tr('CIDADE') },
+  { role: 'modo', input: '#in-modo', empty: () => current.modoDefault || '' },
+];
+function lineHeightOf(t, size) { return size * t._fontSizeMult + 1; }
+/* daftar modus: ruang tiap poin sampai poin berikutnya */
+function listItems() {
+  const m = byRole('modo'); if (!m) return [];
+  return canvas.getObjects().filter((o) => o.type === 'textbox' && o.data &&
+    (o === m || (o.data.role === 'texto' && Math.abs(o.left - m.left) < 2 && o.fontFamily === m.fontFamily &&
+      Math.abs(o.top - m.top) < H * 0.16)))
+    .sort((a, b) => a.top - b.top);
+}
+function tuneList() {
+  const items = listItems(); if (items.length < 2) return;
+  const m = byRole('modo');
+  if (!isSimple()) setModo(m, current.modoDefault);
+  let size = Infinity;
+  items.forEach((t, i) => {
+    const gap = i < items.length - 1 ? items[i + 1].top - t.top : t.top - items[i - 1].top;
+    const maxH = i < items.length - 1 ? gap - 2 : Math.max(gap - 2, t.height);
+    tag(t, { maxH, boxW: t.width });
+    fitText(t, { width: t.width, maxH });
+    size = Math.min(size, t.fontSize);
+  });
+  items.forEach((t) => { t.data.baseSize = size; t.set({ fontSize: size, width: t.data.boxW }); t.setCoords(); });
+}
+function setModo(m, value) {
+  const flat = (v) => (v || '').replace(/\s+/g, ' ').trim();
+  if (m.data.hl === undefined) {
+    m.data.hl = JSON.parse(JSON.stringify(m.styles || {}));
+    m.data.lines = m.text; // pemenggalan baris bawaan template
+  }
+  const isDefault = flat(value) === flat(current.modoDefault);
+  if (isDefault && flat(m.data.lines) === flat(value)) value = m.data.lines;
+  m.styles = isDefault ? JSON.parse(JSON.stringify(m.data.hl)) : {};
+  m.set({ text: value });
+}
+function fitQuick(role) {
+  const t = byRole(role); if (!t) return;
+  const d = t.data;
+  d.baseSize = d.baseSize || d.nameBaseSize || t.fontSize;
+  if (role === 'modo') {
+    if (!d.maxH) {
+      const items = listItems(), next = items[items.indexOf(t) + 1];
+      d.maxH = next ? next.top - t.top - 2 : lineHeightOf(t, d.baseSize) * 2.2;
+      d.boxW = t.width;
+    }
+    fitText(t, { base: d.baseSize, width: d.boxW, maxH: d.maxH });
+  } else {
+    const plate = byRole('placa-nome');
+    fitText(t, {
+      base: d.baseSize, floor: 0.3, oneLine: true, maxH: lineHeightOf(t, d.baseSize),
+      width: d.boxW || (plate ? plate.width * plate.scaleX - 32 : t.width),
+    });
+  }
+}
+/* tulis satu isian ke poster; isian lain tidak disentuh supaya edit manual aman */
+function applyQuick(role) {
+  if (!current || isSimple()) return;
+  const q = QUICK.find((x) => x.role === role), t = byRole(role);
+  const typed = $(q.input).value.trim();
+  updateModoCount();
+  if (!t) return;
+  const value = typed || q.empty();
+  if (role === 'modo') setModo(t, value);
+  else t.set({ text: value.toUpperCase() });
+  t.data.raw = typed;
+  fitQuick(role);
+  canvas.requestRenderAll();
+}
+function syncQuickFromCanvas() {
+  if (!current || isSimple()) return;
+  QUICK.forEach((q) => {
+    const t = byRole(q.role), el = $(q.input);
+    if (!t || document.activeElement === el) return;
+    const flat = (v) => v.replace(/\s+/g, ' ').trim(), shown = flat(t.text), raw = t.data.raw;
+    if (raw && flat(raw).toUpperCase() === shown.toUpperCase()) el.value = raw;
+    else if (el.value && flat(el.value).toUpperCase() === shown.toUpperCase()) return;
+    else if (q.role !== 'modo' && (raw === '' || shown === q.empty())) el.value = '';
+    else el.value = shown;
+  });
+  updateModoCount();
+}
+function updateModoCount() {
+  const el = $('#in-modo');
+  $('#modo-count').textContent = el.value.length + '/' + el.maxLength;
+}
+QUICK.forEach((q) => $(q.input).addEventListener('input', () => { applyQuick(q.role); commit(); }));
+
+const FONTS = [
+  '90px Anton', '90px "Archivo Black"', '700 60px "Archivo Narrow"',
+  '700 italic 60px "Barlow Condensed"', '700 60px "Barlow Condensed"', '600 60px "Barlow Condensed"',
+  '600 italic 60px "Barlow Condensed"', '700 italic 60px Barlow',
+  '600 italic 60px Barlow', '700 60px Barlow', '600 60px Barlow', '500 60px Barlow',
+  '500 60px Oswald', '600 60px Oswald', '700 60px Oswald', '700 60px "Playfair Display"', '900 60px "Playfair Display"', 'italic 700 60px "Playfair Display"',
+  '60px "Alfa Slab One"', '60px Rye', '60px Bangers', '60px "Luckiest Guy"', '60px "Special Elite"',
+];
+/* ukuran teks dihitung dari font asli, jadi font harus siap sebelum poster disusun */
+let fontsReady = null;
+function loadFonts() {
+  if (!fontsReady) {
+    fontsReady = withTimeout(Promise.all(FONTS.map((f) => document.fonts.load(f))), 12000, 'font timeout')
+      .catch(() => { fontsReady = null; });
+  }
+  return fontsReady;
+}
+loadFonts();
+
+/* ---------------- buka template ---------------- */
+function setLoading(msg) {
+  const el = $('#editor-loading');
+  el.hidden = !msg;
+  el.classList.remove('failed');
+  $('#loading-actions').hidden = true;
+  if (msg) $('#editor-loading-text').textContent = msg;
+}
+function showOpenError(t, opts, fromSaved) {
+  setLoading(fromSaved
+    ? 'Proyek tersimpan belum bisa dibuka. Periksa koneksi, lalu coba lagi.'
+    : 'Template gagal dimuat. Periksa koneksi, lalu coba lagi.');
+  $('#editor-loading').classList.add('failed');
+  $('#loading-actions').hidden = false;
+  $('#btn-fresh-open').hidden = !fromSaved;
+  $('#btn-retry-open').onclick = () => openTemplate(t.id, Object.assign({}, opts, { push: false }));
+  $('#btn-fresh-open').onclick = () => openTemplate(t.id, Object.assign({}, opts, { push: false, fresh: true }));
+}
+async function buildCurrent(seq) {
+  restoring = true;
+  try {
+    canvas.clear();
+    canvas.backgroundColor = current.bg || '#050505';
+    slots.clear();
+    await current.build(templateApi(seq));
+    if (seq !== openSeq) throw STALE;
+    tuneList();
+  } finally {
+    if (seq === openSeq) restoring = false;
+  }
+  canvas.requestRenderAll();
+}
+function setupEditorFor(t) {
+  current = t; W = t.w; H = t.h;
+  $('#editor-title').textContent = t.name;
+  $('#card-foto2').hidden = t.photos < 2;
+  $('#tab-teks').hidden = $('#tab-elemen').hidden = t.mode === 'foto';
+  $('#tabbar').classList.toggle('two', t.mode === 'foto');
+  if ($('#tab-' + activeTab).hidden) activeTab = 'foto';
+  showTab(activeTab, { keepPanel: true });
+  userZoom = 1;
+}
+const reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+/* transisi poster dari kartu galeri ke meja kerja, dan sebaliknya */
+async function withTransition(update) {
+  if (!window.__ready || !document.startViewTransition || reducedMotion() || document.visibilityState !== 'visible') { update(); return; }
+  const vt = document.startViewTransition(update);
+  vt.ready.catch(() => {}); vt.finished.catch(() => {});
+  await vt.updateCallbackDone;
+}
+function showEditorView(t, preview) {
+  canvas.clear(); slots.clear();
+  canvas.backgroundColor = t.bg || '#ffffff';
+  $$('.tpl-card img').forEach((i) => { i.style.viewTransitionName = ''; });
+  $('#view-gallery').hidden = true;
+  $('#view-editor').hidden = false;
+  document.body.classList.add('editing');
+  setupEditorFor(t);
+  const img = $('#stage-preview');
+  img.hidden = false; img.style.backgroundImage = 'url("' + (preview || t.thumb) + '")';
+  fitStage();
+}
+/* opts: push (tambah riwayat browser), lang, carry (isi dari bahasa lain), fresh (abaikan simpanan) */
+async function openTemplate(id, opts) {
+  opts = opts || {};
+  const t = resolveTemplate(id, opts.lang || lang);
+  if (!t) { toast('Template itu tidak ada.'); showGallery(); return; }
+  leaveProject();
+  const seq = ++openSeq;
+  ready = false; restoring = false;
+  setLang(t.lang);
+  if (opts.push || opts.replace) {
+    sampleMode = false;
+    const url = location.pathname + '#/editor/' + (t.lang === 'pt' ? '' : t.lang + '/') + id;
+    if (opts.push) history.pushState({ fromGallery: true }, '', url);
+    else history.replaceState(history.state, '', url);
+  }
+  const card = opts.push && $('.tpl-card[data-id="' + id + '"] img');
+  $$('.tpl-card img').forEach((i) => { i.style.viewTransitionName = ''; });
+  if (card && $('#view-editor').hidden) card.style.viewTransitionName = 'poster';
+  let fromSaved = false;
+  try {
+    await withTransition(() => { if (seq === openSeq) showEditorView(t, opts.preview); });
+    if (seq !== openSeq) return;
+    setLoading('Memuat ' + t.name + '...');
+    setStatus('');
+    undoHistory.stack = []; undoHistory.idx = -1; updateUndoBtns();
+    const noLoad = sampleMode || opts.fresh || new URLSearchParams(location.search).has('reset');
+    const rec = noLoad ? null : await loadProject(projectKey(t));
+    await loadFonts();
+    if (seq !== openSeq) return;
+    const quick = (rec && rec.quick) || {};
+    $('#in-nome').value = quick.nome || '';
+    $('#in-cidade').value = quick.cidade || '';
+    $('#in-modo').value = quick.modo || t.modoDefault || '';
+    let photos = {};
+    if (rec && rec.snapshot && validSaved(rec.snapshot)) {
+      fromSaved = true;
+      await restore(rec.snapshot);
+    } else {
+      if (rec) photos = extractSlotPhotos(rec.snapshot || rec.photosFrom);
+      await buildCurrent(seq);
+      QUICK.forEach((q) => applyQuick(q.role));
+    }
+    for (const sid of Object.keys(photos)) {
+      if (slots.has(sid)) await setSlotImage(sid, photos[sid]).catch((e) => { if (e === STALE) throw e; });
+    }
+    if (opts.carry) await applyCarry(opts.carry);
+    if (seq !== openSeq) return;
+    afterCanvasReplaced();
+    undoHistory.stack = [snapshot()]; undoHistory.idx = 0; updateUndoBtns();
+    ready = true;
+    idleStatus(!!rec);
+    if (opts.carry) autosave(undoHistory.stack[0]);
+    if (sampleMode) await fillExample();
+    fitStage(); canvas.renderAll();
+    setLoading('');
+    $('#stage-preview').hidden = true;
+    window.__ready = true;
+  } catch (e) {
+    if (e === STALE || seq !== openSeq) return;
+    console.error(e);
+    showOpenError(t, opts, fromSaved);
+  }
+}
+function showGallery() {
+  const back = current && current.id;
+  const saved = leaveProject();
+  openSeq++;
+  ready = false; restoring = false; sampleMode = false;
+  return withTransition(() => {
+    canvas.discardActiveObject();
+    $('#view-editor').hidden = true;
+    $('#view-gallery').hidden = false;
+    document.body.classList.remove('editing');
+    current = null;
+    setLoading('');
+    renderGallery();
+    const card = back && $('.tpl-card[data-id="' + back + '"] img');
+    if (card) {
+      card.style.viewTransitionName = 'poster';
+      card.closest('.tpl-card').scrollIntoView({ block: 'nearest' });
+      setTimeout(() => { card.style.viewTransitionName = ''; }, 500);
+    }
+  }).then(() => saved).then(renderResume);
+}
+$('#btn-back').onclick = () => {
+  if (history.state && history.state.fromGallery) { history.back(); return; }
+  history.replaceState(null, '', location.pathname + '#/');
+  showGallery();
+};
+window.addEventListener('popstate', () => route());
+function route() {
+  const q = new URLSearchParams(location.search);
+  const m = location.hash.match(/^#\/editor\/(?:(ms|pt)\/)?([\w-]+)/);
+  const id = m ? m[2] : (location.hash ? null : q.get('template'));
+  if (id && REGISTRY[id]) {
+    sampleMode = q.has('sample');
+    const lg = m ? m[1] || 'pt' : (LANGS[q.get('lang')] ? q.get('lang') : 'pt');
+    return openTemplate(id, { lang: lg });
+  }
+  return showGallery();
+}
+
+/* ---------------- bahasa ---------------- */
+function setLang(lg) {
+  lang = LANGS[lg] ? lg : 'pt';
+  $$('[data-lang]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.lang === lang)));
+}
+function collectCarry() {
+  const c = { photos: {}, quick: {} };
+  ['foto1', 'foto2'].forEach((sid) => {
+    const s = slots.get(sid);
+    if (s && s.image) c.photos[sid] = Object.assign({ src: s.image.getSrc(), zoom: s.zoom }, imagePointAt(s, slotCenter(s)));
+  });
+  if (!isSimple()) {
+    const v = quickValues();
+    c.quick = { nome: v.nome.trim(), cidade: v.cidade.trim(), modo: v.modo.trim() === current.modoDefault ? '' : v.modo.trim() };
+  }
+  c.manual = canvas.getObjects().some((o) => o.data && (o.data.user || o.data.edited));
+  return c;
+}
+async function applyCarry(c) {
+  for (const sid of Object.keys(c.photos)) {
+    if (slots.has(sid)) await setSlotImage(sid, c.photos[sid].src, c.photos[sid]);
+  }
+  if (isSimple()) return;
+  $('#in-nome').value = c.quick.nome || $('#in-nome').value;
+  $('#in-cidade').value = c.quick.cidade || $('#in-cidade').value;
+  $('#in-modo').value = c.quick.modo || $('#in-modo').value;
+  QUICK.forEach((q) => applyQuick(q.role));
+}
+$$('[data-lang]').forEach((b) => {
+  b.onclick = async () => {
+    const lg = b.dataset.lang;
+    if (lg === lang) return;
+    store.del('poster-lang'); try { store.set('poster-lang', lg); } catch (e) { /* abaikan */ }
+    if (!current) { setLang(lg); renderGallery(); return; }
+    if (!ready) return;
+    const from = lang, carry = collectCarry();
+    await openTemplate(current.id, { lang: lg, carry, replace: true });
+    if (carry.quick.modo) toast('Poster sekarang ' + LANG_NAMES[lg] + '. Modus yang kamu tulis sendiri tidak diterjemahkan, cek lagi di Teks.');
+    else if (carry.manual) toast('Poster sekarang ' + LANG_NAMES[lg] + '. Elemen yang kamu ubah sendiri tetap di versi ' + LANG_NAMES[from] + '.');
+    else toast('Poster sekarang berbahasa ' + LANG_NAMES[lg] + '.');
+  };
+});
+
+/* ---------------- galeri ---------------- */
+let galleryFilter = 'asli';
+function renderGallery() {
+  const q = ($('#gallery-search').value || '').trim().toLowerCase();
+  const grid = $('#gallery-grid');
+  const cards = [];
+  TEMPLATE_ORDER.forEach((id) => {
+    const t = resolveTemplate(id, lang);
+    if (!t || (t.group || 'nama') !== galleryFilter) return;
+    if (q && !(t.name + ' ' + t.desc + ' ' + (t.keywords || '')).toLowerCase().includes(q)) return;
+    const card = document.createElement('button');
+    card.type = 'button'; card.className = 'tpl-card'; card.dataset.id = id;
+    const img = document.createElement('img');
+    img.alt = ''; img.width = 3; img.height = 4; img.decoding = 'async'; img.src = t.thumb;
+    img.style.aspectRatio = t.w + ' / ' + t.h;
+    const name = document.createElement('strong'); name.textContent = t.name;
+    const info = document.createElement('small');
+    info.textContent = t.photos > 1 ? 'Foto orang dan bukti' : 'Satu foto';
+    card.append(img, name, info);
+    card.onclick = () => openTemplate(id, { push: true });
+    cards.push(card);
+  });
+  grid.replaceChildren(...cards);
+  $('#gallery-empty').hidden = cards.length > 0;
+}
+$('#gallery-search').addEventListener('input', renderGallery);
+$$('[data-filter]').forEach((b) => {
+  b.onclick = () => {
+    galleryFilter = b.dataset.filter;
+    $$('[data-filter]').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+    renderGallery();
+  };
+});
+async function renderResume() {
+  let items = [];
+  try {
+    const keys = await idbKeys();
+    items = (await Promise.all(keys.filter((k) => !String(k).startsWith('meta:')).map(async (key) => {
+      const [lg, id] = key.includes(':') ? key.split(':') : ['pt', key];
+      const t = REGISTRY[id] && resolveTemplate(id, lg);
+      return t && { key, t, meta: (keys.includes('meta:' + key) && await idbGet('meta:' + key)) || {} };
+    }))).filter(Boolean).sort((a, b) => (b.meta.ts || 0) - (a.meta.ts || 0));
+  } catch (e) { /* tanpa IndexedDB, daftar disembunyikan */ }
+  const list = $('#resume-list');
+  list.replaceChildren(...items.map(({ key, t, meta }) => {
+    const li = document.createElement('li');
+    const open = document.createElement('button');
+    open.type = 'button'; open.className = 'resume-open';
+    const img = document.createElement('img'); img.alt = ''; img.src = meta.preview || t.thumb;
+    const txt = document.createElement('span');
+    const b = document.createElement('strong'); b.textContent = meta.nome || t.name;
+    const s = document.createElement('small'); s.textContent = (meta.nome ? t.name + ', ' : '') + LANG_NAMES[t.lang];
+    txt.append(b, s); open.append(img, txt);
+    open.onclick = () => openTemplate(t.id, { push: true, lang: t.lang, preview: meta.preview });
+    const del = document.createElement('button');
+    del.type = 'button'; del.className = 'icon-btn'; del.setAttribute('aria-label', 'Hapus poster ' + b.textContent);
+    del.innerHTML = '<svg class="ico" aria-hidden="true"><use href="#i-trash"/></svg>';
+    del.onclick = async () => {
+      const rec = await idbGet(key).catch(() => null);
+      await deleteProject(key); await renderResume();
+      toast('Poster dihapus.', rec && {
+        label: 'Urungkan',
+        run: async () => { await idbSet(key, rec); if (meta.ts) await idbSet('meta:' + key, meta); renderResume(); },
+      });
+    };
+    li.append(open, del);
+    return li;
+  }));
+  $('#resume').hidden = !items.length;
+}
+
+/* ---------------- ukuran tampilan ---------------- */
 function fitStage() {
   if (!current) return;
-  const wrap = $('#stage-wrap');
-  const availW = Math.max(200, wrap.clientWidth - 32);
-  const availH = Math.max(200, wrap.clientHeight - 46);
+  const wrap = $('#stage-wrap'), cs = getComputedStyle(wrap);
+  const availW = Math.max(120, wrap.offsetWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight));
+  const availH = Math.max(120, wrap.offsetHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom));
   const scale = Math.min(availW / W, availH / H) * userZoom;
   canvas.setDimensions({ width: Math.round(W * scale), height: Math.round(H * scale) });
   canvas.setZoom(scale);
   canvas.requestRenderAll();
+  wrap.classList.toggle('zoomed', userZoom > 1.01);
   $('#zoom-label').textContent = Math.round(userZoom * 100) + '%';
 }
+function viewZoom() { return userZoom; }
+/* titik layar `at` tetap menunjuk bagian poster yang sama */
+function setViewZoom(z, at) {
+  const wrap = $('#stage-wrap'), el = canvas.wrapperEl;
+  const wr = wrap.getBoundingClientRect();
+  at = at || { x: wr.left + wr.width / 2, y: wr.top + wr.height / 2 };
+  const r0 = el.getBoundingClientRect();
+  const fx = (at.x - r0.left) / r0.width, fy = (at.y - r0.top) / r0.height;
+  userZoom = Math.min(4, Math.max(1, z));
+  fitStage();
+  const r1 = el.getBoundingClientRect();
+  wrap.scrollLeft += r1.left + fx * r1.width - at.x;
+  wrap.scrollTop += r1.top + fy * r1.height - at.y;
+}
 new ResizeObserver(() => { if (current && !$('#view-editor').hidden) fitStage(); }).observe($('#stage-wrap'));
-$('#zoom-in').onclick = () => { userZoom = Math.min(2.5, userZoom * 1.2); fitStage(); };
-$('#zoom-out').onclick = () => { userZoom = Math.max(0.4, userZoom / 1.2); fitStage(); };
-$('#zoom-fit').onclick = () => { userZoom = 1; fitStage(); };
-
-/* ---------------- isi cepat ---------------- */
-function byRole(role) { return canvas.getObjects().find((o) => o.data && o.data.role === role); }
-function fitName() {
-  const t = byRole('nome'); if (!t) return;
-  const base = (t.data && t.data.nameBaseSize) || 46;
-  const len = Math.max(1, t.text.length);
-  const f = len <= 16 ? 1 : len <= 22 ? 0.87 : len <= 30 ? 0.74 : 0.63;
-  t.set({ fontSize: Math.round(base * f) });
-  t.setCoords();
+$('#zoom-in').onclick = () => setViewZoom(userZoom * 1.35);
+$('#zoom-out').onclick = () => setViewZoom(userZoom / 1.35);
+$('#zoom-fit').onclick = () => setViewZoom(1);
+/* keyboard HP: editor mengikuti area yang benar-benar terlihat */
+if (window.visualViewport) {
+  let tallest = 0, lastW = 0;
+  const onViewport = () => {
+    const vv = window.visualViewport;
+    if (vv.scale > 1.05) return;
+    if (vv.width !== lastW) { lastW = vv.width; tallest = 0; }
+    tallest = Math.max(tallest, vv.height);
+    const ed = $('#view-editor'), kb = vv.height < tallest * 0.78;
+    ed.style.setProperty('--vvh', vv.height + 'px');
+    ed.style.setProperty('--vvt', vv.offsetTop + 'px');
+    ed.classList.toggle('kb', kb);
+    const el = document.activeElement;
+    if (kb && el && el.closest('.panel')) requestAnimationFrame(() => el.scrollIntoView({ block: 'nearest' }));
+  };
+  window.visualViewport.addEventListener('resize', onViewport);
+  window.visualViewport.addEventListener('scroll', onViewport);
+  onViewport();
 }
-function applyQuick(doCommit) {
-  if (current && current.mode === 'foto') return;
-  const nome = $('#in-nome').value.trim().toUpperCase() || 'NOME DA PESSOA';
-  const cidade = $('#in-cidade').value.trim().toUpperCase() || 'CIDADE';
-  const modo = $('#in-modo').value.trim() || (current && current.modoDefault) || '';
-  const n = byRole('nome'), c = byRole('cidade'), m = byRole('modo');
-  if (n) { if (!n.data.nameBaseSize) n.data.nameBaseSize = n.fontSize; n.set({ text: nome }); fitName(); }
-  if (c) c.set({ text: cidade });
-  if (m && modo) m.set({ text: modo });
+
+/* ---------------- tab dan mode sentuh ---------------- */
+let activeTab = 'foto';
+function elementMode() { return activeTab === 'elemen'; }
+function showTab(name, o) {
+  activeTab = name;
+  if (!(o && o.keepPanel)) $('#view-editor').classList.remove('collapsed');
+  $$('#tabbar [role=tab]').forEach((b) => {
+    const on = b.dataset.tab === name;
+    b.setAttribute('aria-selected', String(on)); b.tabIndex = on ? 0 : -1;
+  });
+  $$('.page').forEach((p) => { p.hidden = p.id !== 'page-' + name; });
+  $('#panel').scrollTop = 0;
+  if (current) { applyInteraction(); refreshPanel(); }
+  if (name === 'simpan') refreshSaveTab();
+}
+$$('#tabbar [role=tab]').forEach((b) => {
+  b.onclick = () => {
+    /* ketuk tab yang sedang aktif: tutup panel supaya poster lebih besar (HP) */
+    if (b.dataset.tab === activeTab && matchMedia('(max-width: 900px)').matches) {
+      $('#view-editor').classList.toggle('collapsed');
+    } else showTab(b.dataset.tab);
+  };
+});
+$('#tabbar').addEventListener('keydown', (e) => {
+  const step = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
+  if (!step) return;
+  const tabs = $$('#tabbar [role=tab]').filter((t) => !t.hidden);
+  const next = tabs[(tabs.findIndex((t) => t.dataset.tab === activeTab) + step + tabs.length) % tabs.length];
+  e.preventDefault(); showTab(next.dataset.tab); next.focus();
+});
+/* di luar tab Elemen hanya foto yang bisa disentuh, jadi tidak ada yang tergeser tak sengaja */
+function applyInteraction() {
+  const edit = elementMode();
+  canvas.getObjects().forEach((o) => {
+    const role = o.data && o.data.role;
+    if (role === 'slot-image') {
+      o.set({
+        selectable: true, evented: true, hasControls: false, hasBorders: edit,
+        lockRotation: true, lockScalingX: true, lockScalingY: true, hoverCursor: 'grab', moveCursor: 'grabbing',
+      });
+    } else if (role === 'slot-frame') {
+      o.set({ selectable: edit, evented: true, hasControls: edit, hasBorders: edit, hoverCursor: edit ? 'move' : 'pointer' });
+    } else if (['bg', 'header-line', 'slot-placeholder', 'slot-placeholder-bg', 'slot-border'].includes(role)) {
+      o.set({ selectable: false, evented: false });
+    } else {
+      o.set({ selectable: edit, evented: edit, hasControls: edit, hasBorders: edit, editable: edit });
+    }
+  });
+  const active = canvas.getActiveObject();
+  if (!edit && active && !(active.data && active.data.role === 'slot-image')) canvas.discardActiveObject();
   canvas.requestRenderAll();
-  if (doCommit !== false) commit();
 }
-['in-nome', 'in-cidade', 'in-modo'].forEach((id) =>
-  $('#' + id).addEventListener('input', () => applyQuick(true)));
 
-async function fillExample() {
-  $('#in-nome').value = 'NOME DE EXEMPLO';
-  $('#in-cidade').value = 'CIDADE DE EXEMPLO';
-  $('#in-modo').value = (current && current.modoDefault) || 'Solicitando dinheiro com histórias falsas';
-  applyQuick(false);
-  await setSlotImage('foto1', 'assets/img/exemplo-pessoa.png');
-  if (current && current.photos > 1 && slots.has('foto2')) {
-    await setSlotImage('foto2', 'assets/img/exemplo-prova.png');
-  }
-  toast('Contoh fiktif terpasang. Ganti dengan fotomu sendiri.');
+/* ---------------- foto ---------------- */
+const icon = (id) => '<svg class="ico" aria-hidden="true"><use href="#i-' + id + '"/></svg>';
+$$('.photo-tools').forEach((box) => {
+  const sid = box.dataset.slot;
+  const btn = (act, ic, label) => '<button type="button" class="btn btn-square" data-act="' + act + '" aria-label="' + label + '">' + icon(ic) + '</button>';
+  box.innerHTML =
+    '<div class="zoom-row">' + btn('zoom-', 'minus', 'Perkecil foto') +
+    '<input id="zoom-' + sid + '" type="range" min="100" max="300" value="100" aria-label="Zoom foto">' +
+    btn('zoom+', 'plus', 'Perbesar foto') + '</div>' +
+    '<div class="nudge-row">' + btn('left', 'left', 'Geser foto ke kiri') + btn('up', 'up', 'Geser foto ke atas') +
+    btn('down', 'down', 'Geser foto ke bawah') + btn('right', 'right', 'Geser foto ke kanan') +
+    btn('remove', 'trash', 'Hapus foto') + '</div>';
+  box.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-act]'); if (!b) return;
+    const slot = slots.get(sid); if (!slot || !slot.image) return;
+    const act = b.dataset.act;
+    if (act === 'remove') { removeSlotImage(slot); toast('Foto dihapus.', { label: 'Urungkan', run: undo }); return; }
+    if (act === 'zoom-' || act === 'zoom+') zoomSlotAt(slot, slot.zoom + (act === 'zoom+' ? 0.2 : -0.2), slotCenter(slot));
+    else nudge(slot, act);
+    syncZoomSliders(); commit();
+  });
+  $('#zoom-' + sid).addEventListener('input', (e) => {
+    const slot = slots.get(sid); if (!slot || !slot.image) return;
+    zoomSlotAt(slot, +e.target.value / 100, slotCenter(slot)); commit();
+  });
+});
+function nudge(slot, dir) {
+  const d = { left: [-1, 0], right: [1, 0], up: [0, -1], down: [0, 1] }[dir];
+  const l = toSlotLocal(slot, { x: slot.image.left, y: slot.image.top });
+  placeImage(slot, { x: l.x + d[0] * slot.w * 0.04, y: l.y + d[1] * slot.h * 0.04 });
+  canvas.requestRenderAll();
 }
-$('#btn-exemplo').onclick = fillExample;
-
-/* ---------------- unggah foto ---------------- */
-let uploadTarget = 'foto1';
-function pickPhoto(slotId) { uploadTarget = slotId; $('#file-input').click(); }
+let uploadTarget = null;
+function pickPhoto(slotId) { uploadTarget = { slotId, seq: openSeq }; $('#file-input').click(); }
 $('#up-foto1').onclick = () => pickPhoto('foto1');
 $('#up-foto2').onclick = () => pickPhoto('foto2');
 $('#btn-trocar-foto').onclick = () => {
   const o = canvas.getActiveObject();
-  pickPhoto((o && o.data && o.data.slotId) || 'foto1');
+  if (o && o.data && slots.has(o.data.slotId)) pickPhoto(o.data.slotId);
 };
 $('#file-input').addEventListener('change', (e) => {
-  const file = e.target.files[0];
+  const file = e.target.files[0], target = uploadTarget;
   e.target.value = '';
-  if (!file) return;
-  if (!file.type.startsWith('image/')) { toast('File itu bukan gambar. Pilih file foto ya.'); return; }
-  const url = URL.createObjectURL(file);
-  const img = new Image();
-  img.onload = () => {
-    const max = 1200;
-    const sc = Math.min(1, max / Math.max(img.width, img.height));
-    const c = document.createElement('canvas');
-    c.width = Math.round(img.width * sc); c.height = Math.round(img.height * sc);
-    c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
-    URL.revokeObjectURL(url);
-    setSlotImage(uploadTarget, c.toDataURL('image/jpeg', 0.82));
-    toast('Foto terpasang. Seret di dalam bingkai untuk mengatur posisi.');
-  };
-  img.onerror = () => toast('Foto gagal dibaca. Coba file gambar lain.');
-  img.src = url;
+  if (file && target && target.seq === openSeq) placeFile(file, target.slotId);
 });
-function setSlotZoom(slotId, pct) {
-  const slot = slots.get(slotId); if (!slot) return;
-  slot.zoom = pct / 100;
-  if (slot.image) fitImage(slot, true);
+function readPhoto(file) {
+  return new Promise((res, rej) => {
+    const url = URL.createObjectURL(file), img = new Image();
+    img.onload = () => {
+      try {
+        const sc = Math.min(1, 1600 / Math.max(img.naturalWidth, img.naturalHeight));
+        const c = document.createElement('canvas');
+        c.width = Math.max(1, Math.round(img.naturalWidth * sc)); c.height = Math.max(1, Math.round(img.naturalHeight * sc));
+        const g = c.getContext('2d');
+        g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); // PNG transparan jangan jadi hitam
+        g.drawImage(img, 0, 0, c.width, c.height);
+        res(c.toDataURL('image/jpeg', 0.86));
+      } catch (e) { rej(e); } finally { URL.revokeObjectURL(url); }
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); rej(new Error('tidak terbaca')); };
+    img.src = url;
+  });
+}
+async function placeFile(file, slotId) {
+  const heic = /\.(heic|heif)$/i.test(file.name) || /hei[cf]/i.test(file.type);
+  if (!heic && file.type && !file.type.startsWith('image/')) { toast('File itu bukan gambar. Pilih file foto.'); return; }
+  const seq = openSeq, st = $('#status-' + slotId);
+  if (st) st.textContent = 'Memproses foto...';
+  try {
+    const src = await readPhoto(file);
+    if (seq !== openSeq) return;
+    await setSlotImage(slotId, src);
+    if (navigator.vibrate) navigator.vibrate(8);
+  } catch (e) {
+    if (e === STALE || seq !== openSeq) return;
+    refreshPhotoStatus();
+    toast(heic
+      ? 'Browser ini tidak bisa membaca foto HEIC. Kirim fotonya sebagai JPG, atau ambil screenshot foto itu lalu pilih screenshotnya.'
+      : 'Foto gagal dibaca. Coba foto lain.');
+  }
 }
 function syncZoomSliders() {
-  const s1 = slots.get('foto1'), s2 = slots.get('foto2');
-  if (s1) $('#zoom-foto1').value = Math.round(s1.zoom * 100);
-  if (s2) $('#zoom-foto2').value = Math.round(s2.zoom * 100);
+  const pct = (s) => Math.round(s.zoom * 100);
+  ['foto1', 'foto2'].forEach((sid) => { if (slots.has(sid)) $('#zoom-' + sid).value = pct(slots.get(sid)); });
   const o = canvas.getActiveObject();
-  if (o && o.data && o.data.slotId && slots.get(o.data.slotId)) {
-    $('#prop-zoom-foto').value = Math.round(slots.get(o.data.slotId).zoom * 100);
-  }
+  const s = o && o.data && slots.get(o.data.slotId);
+  if (s) { $('#prop-zoom-foto').value = pct(s); $('#prop-zoom-val').textContent = pct(s) + '%'; }
 }
 function refreshPhotoStatus() {
-  [['foto1', 'Foto Orang', 'vertikal'], ['foto2', 'Foto Bukti', 'horizontal']].forEach(([sid, label, orient]) => {
-    const slot = slots.get(sid);
-    const has = !!(slot && slot.image);
-    const btn = $('#up-' + sid), st = $('#status-' + sid), ck = $('#check-' + sid), zr = $('#zoomrow-' + sid);
-    if (btn) btn.classList.toggle('filled', has);
-    if (st) st.textContent = has ? 'Sudah masuk. Ketuk untuk ganti foto' : (current && current.mode === 'foto' ? 'Ketuk untuk pilih foto' : 'Ketuk untuk pilih foto ' + orient);
-    if (ck) ck.hidden = !has;
-    if (zr) zr.hidden = !has;
+  ['foto1', 'foto2'].forEach((sid) => {
+    const slot = slots.get(sid), has = !!(slot && slot.image), th = $('#thumb-' + sid);
+    $('#card-' + sid).classList.toggle('filled', has);
+    $('#status-' + sid).textContent = has ? 'Ketuk untuk ganti' : 'Pilih foto';
+    $('#tools-' + sid).hidden = !has;
+    th.style.backgroundImage = has ? 'url("' + slot.image.getSrc() + '")' : '';
   });
+  if (activeTab === 'simpan') refreshSaveTab();
 }
-let advancedOpen = false;
-function applySimpleMode() {
-  canvas.getObjects().forEach((o) => {
-    const role = o.data && o.data.role;
-    if (role === 'slot-image') {
-      o.set({ selectable: true, evented: true, hasControls: false, hasBorders: false, lockRotation: true, lockScalingX: true, lockScalingY: true });
-    } else if (role === 'slot-frame') {
-      o.set({ selectable: advancedOpen, evented: true, hasControls: advancedOpen, hasBorders: advancedOpen });
-    } else if (role === 'bg' || role === 'slot-placeholder' || role === 'slot-placeholder-bg' || role === 'slot-border') {
-      o.set({ selectable: false, evented: false });
-    } else {
-      o.set({ selectable: advancedOpen, evented: advancedOpen, hasControls: advancedOpen, hasBorders: advancedOpen });
+async function fillExample() {
+  try {
+    if (!isSimple()) {
+      $('#in-nome').value = tr('NOME DE EXEMPLO');
+      $('#in-cidade').value = tr('CIDADE DE EXEMPLO');
+      $('#in-modo').value = current.modoDefault || '';
+      QUICK.forEach((q) => applyQuick(q.role));
     }
-  });
-  if (!advancedOpen) {
-    const active = canvas.getActiveObject();
-    if (active && !(active.data && active.data.role === 'slot-image')) canvas.discardActiveObject();
+    await setSlotImage('foto1', 'assets/img/exemplo-pessoa.png');
+    if (slots.has('foto2')) await setSlotImage('foto2', 'assets/img/exemplo-prova.png');
+    toast('Contoh fiktif terpasang. Ganti dengan fotomu sendiri.');
+  } catch (e) {
+    if (e !== STALE) toast('Contoh gagal dimuat. Periksa koneksi.');
   }
-  canvas.requestRenderAll();
 }
-const advBox = $('#advanced-box');
-if (advBox) advBox.addEventListener('toggle', () => { advancedOpen = advBox.open; applySimpleMode(); });
+$('#btn-exemplo').onclick = fillExample;
 
-$('#zoom-foto1').addEventListener('input', (e) => { setSlotZoom('foto1', +e.target.value); commit(); });
-$('#zoom-foto2').addEventListener('input', (e) => { setSlotZoom('foto2', +e.target.value); commit(); });
-$('#prop-zoom-foto').addEventListener('input', (e) => {
-  const o = canvas.getActiveObject();
-  if (o && o.data && o.data.slotId) { setSlotZoom(o.data.slotId, +e.target.value); syncZoomSliders(); commit(); }
-});
-
-/* ---------------- tambah elemen (isi poster Portugis) ---------------- */
-function center() { return { x: W / 2, y: H / 2 }; }
-function selectAndCommit(objs) {
-  const list = Array.isArray(objs) ? objs : [objs];
-  list.forEach((o) => canvas.add(o));
-  canvas.setActiveObject(list[list.length - 1]);
+/* ---------------- tambah elemen ---------------- */
+const center = () => ({ x: W / 2, y: H / 2 });
+function addUser(objs, active) {
+  objs.forEach((o) => { tag(o, { user: true }); canvas.add(o); });
+  applyInteraction();
+  canvas.setActiveObject(active || objs[objs.length - 1]);
   canvas.requestRenderAll();
-  switchTab('edit');
-  commit();
+  refreshPanel(); commit();
 }
 $('#add-texto').onclick = () => {
   const c = center();
-  const t = text('Novo texto', {
+  addUser([tag(text('Novo texto', {
     left: c.x - 300, top: c.y - 60, width: 600, textAlign: 'center',
     fontFamily: 'Anton', fontSize: 84, fill: '#ffee00', stroke: '#000', strokeWidth: 6,
-  });
-  tag(t, { role: 'texto' });
-  selectAndCommit(t);
+  }), { role: 'texto' })]);
 };
 $('#add-colunas').onclick = () => {
-  const c = center(); const objs = [];
-  const colW = Math.min(680, W * 0.44);
+  const c = center(), objs = [], colW = Math.min(680, W * 0.44);
   [-1, 1].forEach((side, i) => {
     const x = c.x + side * (colW / 2 + 18) - colW / 2;
-    const box = rect({ left: x, top: c.y - 190, width: colW, height: 380, rx: 24, ry: 24, fill: '#141414', stroke: '#ffee00', strokeWidth: 6 });
-    tag(box, { role: 'coluna', nome: 'Kolom ' + (i + 1) });
-    const head = text('COLUNA ' + (i + 1), {
-      left: x + 30, top: c.y - 160, width: colW - 60, textAlign: 'center',
-      fontFamily: 'Anton', fontSize: 62, fill: '#ffee00',
-    });
-    tag(head, { role: 'texto' });
-    const body = text('Escreva aqui as informações desta coluna.', {
-      left: x + 44, top: c.y - 70, width: colW - 88, textAlign: 'center',
-      fontFamily: 'Barlow', fontWeight: 600, fontSize: 46, fill: '#fff', lineHeight: 1.15,
-    });
-    tag(body, { role: 'texto' });
-    objs.push(box, head, body);
+    objs.push(
+      tag(rect({ left: x, top: c.y - 190, width: colW, height: 380, rx: 24, ry: 24, fill: '#141414', stroke: '#ffee00', strokeWidth: 6 }),
+        { role: 'coluna', nome: 'Kolom ' + (i + 1) }),
+      tag(text('COLUNA ' + (i + 1), {
+        left: x + 30, top: c.y - 160, width: colW - 60, textAlign: 'center', fontFamily: 'Anton', fontSize: 62, fill: '#ffee00',
+      }), { role: 'texto' }),
+      tag(text('Escreva aqui as informações desta coluna.', {
+        left: x + 44, top: c.y - 70, width: colW - 88, textAlign: 'center',
+        fontFamily: 'Barlow', fontWeight: 600, fontSize: 46, fill: '#fff', lineHeight: 1.15,
+      }), { role: 'texto' }));
   });
-  selectAndCommit(objs);
+  addUser(objs);
 };
 $('#add-foto').onclick = () => {
-  const c = center();
-  const id = nextId('foto');
+  const c = center(), id = nextId('foto');
   const slot = createSlot(id, c.x - 300, c.y - 210, 600, 420, 'NOVA FOTO');
+  slotParts(slot).forEach((o) => tag(o, { user: true }));
+  applyInteraction();
   canvas.setActiveObject(slot.frame);
   canvas.requestRenderAll();
+  refreshPanel(); commit();
   pickPhoto(id);
-  commit();
 };
 $('#add-aviso').onclick = () => {
   const c = center();
-  const b = brush(c.x - 430, c.y - 120, 860, 240, '#f40000', 51);
-  tag(b, { role: 'banner', nome: 'Kotak peringatan' });
-  const t = text('ATENÇÃO!\nNÃO FAÇA PAGAMENTOS!', {
-    left: c.x - 400, top: c.y - 88, width: 800, textAlign: 'center',
-    fontFamily: 'Anton', fontSize: 72, fill: '#fff', stroke: '#000', strokeWidth: 5, lineHeight: 1.12,
-  });
-  tag(t, { role: 'texto' });
-  selectAndCommit([b, t]);
+  addUser([
+    tag(brush(c.x - 430, c.y - 120, 860, 240, '#f40000', 51), { role: 'banner', nome: 'Kotak peringatan' }),
+    tag(text('ATENÇÃO!\nNÃO FAÇA PAGAMENTOS!', {
+      left: c.x - 400, top: c.y - 88, width: 800, textAlign: 'center',
+      fontFamily: 'Anton', fontSize: 72, fill: '#fff', stroke: '#000', strokeWidth: 5, lineHeight: 1.12,
+    }), { role: 'texto' }),
+  ]);
 };
 $('#add-adesivo').onclick = () => {
   const c = center();
-  const g = stickerGroup('GOLPISTA', 520, 124, { left: c.x - 260, top: c.y - 62, angle: -6, fontSize: 88 });
-  tag(g, { role: 'adesivo', nome: 'Stiker' });
-  selectAndCommit(g);
+  addUser([tag(stickerGroup('GOLPISTA', 520, 124, { left: c.x - 260, top: c.y - 62, angle: -6, fontSize: 88 }),
+    { role: 'adesivo', nome: 'Stiker' })]);
 };
 $('#add-lista').onclick = async () => {
-  const c = center();
-  const box = rect({ left: c.x - 430, top: c.y - 210, width: 860, height: 420, rx: 24, ry: 24, fill: '#141414', stroke: '#fff', strokeWidth: 5 });
-  tag(box, { role: 'caixa', nome: 'Kotak daftar' });
-  canvas.add(box);
-  const head = text('FIQUE ATENTO:', {
+  const c = center(), seq = openSeq;
+  let check;
+  try { check = await loadImg('assets/img/check.webp'); } catch (e) { toast('Daftar gagal dimuat. Periksa koneksi.'); return; }
+  const head = tag(text('FIQUE ATENTO:', {
     left: c.x - 390, top: c.y - 180, width: 780, fontFamily: 'Anton', fontSize: 64, fill: '#ffee00',
-  });
-  tag(head, { role: 'texto' });
-  canvas.add(head);
-  const check = await loadImg('assets/img/check.webp');
+  }), { role: 'texto' });
+  const objs = [
+    tag(rect({ left: c.x - 430, top: c.y - 210, width: 860, height: 420, rx: 24, ry: 24, fill: '#141414', stroke: '#fff', strokeWidth: 5 }),
+      { role: 'caixa', nome: 'Kotak daftar' }), head];
   const lines = ['Primeiro sinal de golpe', 'Segundo sinal de golpe', 'Terceiro sinal de golpe'];
   for (let i = 0; i < lines.length; i++) {
     const y = c.y - 86 + i * 96;
     const ic = await new Promise((r) => check.clone(r));
     ic.set({ left: c.x - 390, top: y, scaleX: 72 / ic.width, scaleY: 72 / ic.height });
-    tag(ic, { role: 'ornamento', nome: 'Ikon centang' });
-    canvas.add(ic);
-    const t = text(lines[i], {
+    objs.push(tag(ic, { role: 'ornamento', nome: 'Ikon centang' }), tag(text(lines[i], {
       left: c.x - 296, top: y + 6, width: 680, fontFamily: 'Barlow', fontWeight: 600,
       fontStyle: 'italic', fontSize: 50, fill: '#fff',
-    });
-    tag(t, { role: 'texto' });
-    canvas.add(t);
+    }), { role: 'texto' }));
   }
-  canvas.setActiveObject(head);
-  canvas.requestRenderAll();
-  switchTab('edit');
-  commit();
+  if (seq === openSeq) addUser(objs, head);
 };
 
 /* ---------------- aksi elemen ---------------- */
 function activeTextObj(o) {
   if (!o) return null;
-  if (o.type === 'textbox' || o.type === 'text' || o.type === 'i-text') return o;
-  if (o.type === 'group') return o.getObjects().find((c) => c.type === 'textbox' || c.type === 'text') || null;
-  return null;
+  const isText = (x) => ['textbox', 'text', 'i-text'].includes(x.type);
+  return isText(o) ? o : o.type === 'group' ? o.getObjects().find(isText) || null : null;
+}
+function activeSlot() {
+  const o = canvas.getActiveObject();
+  return (o && o.data && slots.get(o.data.slotId)) || null;
 }
 async function duplicateActive() {
-  const o = canvas.getActiveObject(); if (!o) return toast('Pilih elemen dulu ya.');
-  if (o.data && o.data.role === 'slot-frame') {
-    const slot = slots.get(o.data.slotId);
-    if (slot) {
-      const ns = createSlot(nextId('foto'), slot.x + 42, slot.y + 42, slot.w, slot.h,
-        slot.label, Object.assign({}, slot.geom));
-      canvas.setActiveObject(ns.frame);
-      canvas.requestRenderAll(); commit(); return;
-    }
+  const o = canvas.getActiveObject(); if (!o) return;
+  const slot = activeSlot();
+  if (slot) {
+    if (slot.geom.clipPoints) return;
+    const src = slot.image && slot.image.getSrc();
+    const view = slot.image && Object.assign({ zoom: slot.zoom }, imagePointAt(slot, slotCenter(slot)));
+    const ns = createSlot(nextId('foto'), slot.x + 42, slot.y + 42, slot.w, slot.h, slot.label, Object.assign({}, slot.geom));
+    slotParts(ns).forEach((x) => tag(x, { user: true }));
+    if (src) await setSlotImage(ns.id, src, view).catch(() => {});
+    applyInteraction();
+    canvas.setActiveObject(ns.frame);
+  } else {
+    const clone = await new Promise((r) => o.clone(r, ['data']));
+    clone.set({ left: o.left + 42, top: o.top + 42 });
+    /* salinan nama/kota/modus jadi teks biasa supaya isian cepat tetap satu tujuan */
+    const role = ['nome', 'cidade', 'modo'].includes(o.data && o.data.role) ? 'texto' : o.data && o.data.role;
+    clone.data = Object.assign({}, o.data, { role, user: true });
+    canvas.add(clone);
+    applyInteraction();
+    canvas.setActiveObject(clone);
   }
-  const clone = await new Promise((r) => o.clone(r, ['data']));
-  clone.set({ left: o.left + 42, top: o.top + 42 });
-  if (clone.data && clone.data.slotId) clone.data = Object.assign({}, clone.data, { slotId: nextId('foto'), role: 'foto-bebas' });
-  canvas.add(clone);
-  canvas.setActiveObject(clone);
-  canvas.requestRenderAll();
-  commit();
+  canvas.requestRenderAll(); refreshPanel(); commit();
 }
 function deleteActive() {
-  const o = canvas.getActiveObject(); if (!o) return toast('Pilih elemen dulu ya.');
-  if (o.data && o.data.role === 'slot-frame') {
-    const slot = slots.get(o.data.slotId);
-    if (slot) {
-      [slot.image, slot.border, slot.placeholder, slot.placeholderBg].forEach((x) => x && canvas.remove(x));
-      slots.delete(slot.id);
-    }
-  }
-  if (o.data && o.data.role === 'slot-image') {
-    const slot = slots.get(o.data.slotId);
-    if (slot) {
-      slot.image = null;
-      slot.placeholder.visible = true;
-      if (slot.placeholderBg) slot.placeholderBg.visible = true;
-    }
-  }
-  canvas.remove(o);
+  const o = canvas.getActiveObject(); if (!o) return;
+  const slot = activeSlot();
   canvas.discardActiveObject();
-  canvas.requestRenderAll();
-  commit();
+  if (slot && o === slot.image) removeSlotImage(slot);
+  else if (slot) {
+    slotParts(slot).forEach((x) => canvas.remove(x));
+    slots.delete(slot.id);
+    refreshPhotoStatus();
+  } else canvas.remove(o);
+  canvas.requestRenderAll(); refreshPanel(); commit();
+  toast(slot && o === slot.image ? 'Foto dihapus.' : 'Elemen dihapus.', { label: 'Urungkan', run: undo });
 }
+/* bingkai foto pindah lapisan bersama foto dan garis tepinya; latar selalu paling bawah */
 function layerActive(dir) {
-  const o = canvas.getActiveObject(); if (!o) return toast('Pilih elemen dulu ya.');
-  if (dir > 0) canvas.bringForward(o); else canvas.sendBackwards(o);
-  const bg = byRole('bg'); if (bg) canvas.sendToBack(bg);
-  canvas.requestRenderAll();
-  commit();
+  const o = canvas.getActiveObject(); if (!o) return;
+  const slot = activeSlot(), all = canvas.getObjects();
+  const parts = slot ? all.filter((x) => slotParts(slot).includes(x)) : [o];
+  const rest = all.filter((x) => !parts.includes(x));
+  const isBg = (x) => x.data && x.data.role === 'bg';
+  const at = all.slice(0, all.indexOf(parts[0])).filter((x) => rest.includes(x)).length;
+  const to = Math.min(rest.length, Math.max(rest.filter(isBg).length, at + dir));
+  rest.splice(to, 0, ...parts);
+  rest.forEach((x, i) => { all[i] = x; });
+  canvas.requestRenderAll(); commit();
 }
-['btn-duplicar', 'btn-duplicar2'].forEach((id) => $('#' + id).onclick = duplicateActive);
-['btn-excluir', 'btn-excluir2'].forEach((id) => $('#' + id).onclick = deleteActive);
-['btn-subir', 'btn-subir2'].forEach((id) => $('#' + id).onclick = () => layerActive(1));
-['btn-descer', 'btn-descer2'].forEach((id) => $('#' + id).onclick = () => layerActive(-1));
+$('#btn-duplicar').onclick = duplicateActive;
+$('#btn-excluir').onclick = deleteActive;
+$('#btn-subir').onclick = () => layerActive(1);
+$('#btn-descer').onclick = () => layerActive(-1);
+$('#btn-done').onclick = () => { canvas.discardActiveObject(); canvas.requestRenderAll(); refreshPanel(); };
 $('#btn-undo').onclick = undo;
 $('#btn-redo').onclick = redo;
 $('#btn-reset').onclick = async () => {
-  try { await idbDel(current.id); } catch (e) { /* abaikan */ }
-  localStorage.removeItem(storageKey('proyek'));
-  localStorage.removeItem(storageKey('cepat'));
-  localStorage.removeItem(legacyKey('proyek'));
-  $('#in-nome').value = ''; $('#in-cidade').value = '';
-  $('#in-modo').value = current.modoDefault || '';
-  await buildCurrent();
-  applyQuick(false);
-  undoHistory.stack = [snapshot()]; undoHistory.idx = 0; updateUndoBtns();
-  applySimpleMode(); refreshPhotoStatus();
-  refreshPanel(); syncZoomSliders();
-  toast('Template diatur ulang ke awal.');
+  flushCommit();
+  const seq = openSeq, before = undoHistory.stack[undoHistory.idx];
+  try {
+    await buildCurrent(seq);
+  } catch (e) {
+    if (e === STALE) return;
+    await restore(before).catch(() => {});
+    afterCanvasReplaced();
+    toast('Gagal mengatur ulang. Periksa koneksi, lalu coba lagi.');
+    return;
+  }
+  $('#in-nome').value = ''; $('#in-cidade').value = ''; $('#in-modo').value = current.modoDefault || '';
+  QUICK.forEach((q) => applyQuick(q.role));
+  afterCanvasReplaced();
+  const s = snapshot();
+  pushHistory(s); autosave(s);
+  toast('Poster kembali ke awal.', { label: 'Urungkan', run: undo });
 };
 
 /* ---------------- panel properti ---------------- */
 const ROLE_NAMES = {
   titulo: 'Judul', subtitulo: 'Subjudul', texto: 'Teks', nome: 'Nama orang',
-  cidade: 'Kota', modo: 'Modus', adesivo: 'Stiker', banner: 'Kotak / banner',
+  cidade: 'Kota', modo: 'Modus', adesivo: 'Stiker', banner: 'Kotak',
   'slot-frame': 'Bingkai foto', 'slot-image': 'Foto', 'foto-bebas': 'Foto',
   'placa-nome': 'Plat nama', coluna: 'Kolom', caixa: 'Kotak',
   ornamento: 'Ilustrasi', linha: 'Garis', header: 'Pita atas', bg: 'Latar',
 };
+const hexFill = (ob) => (typeof ob.fill === 'string' && /^#[0-9a-f]{3,6}$/i.test(ob.fill)) ? '#' + new fabric.Color(ob.fill).toHex().toLowerCase()
+  : (ob.type === 'group' ? ob.getObjects().map(hexFill).find(Boolean) || null : null);
 function refreshPanel() {
   const o = canvas.getActiveObject();
-  const has = !!o;
-  $('#edit-controls').hidden = !has;
-  $('#edit-empty').hidden = has;
-  if (!has) { $('#edit-title').textContent = 'Belum ada elemen terpilih'; return; }
-  const role = (o.data && o.data.role) || 'texto';
+  $('#edit-controls').hidden = !o;
+  $('#edit-empty').hidden = !!o;
+  if (!o) return;
+  const role = (o.data && o.data.role) || 'texto', t = activeTextObj(o), slot = activeSlot();
   $('#edit-title').textContent = (o.data && o.data.nome) || ROLE_NAMES[role] || 'Elemen';
-  const t = activeTextObj(o);
-  $('#field-texto').hidden = !t;
-  $('#field-fonte').hidden = !t;
-  $('#row-tamanho').hidden = !t;
-  const fillOf = (ob) => (typeof ob.fill === 'string' && ob.fill.startsWith('#')) ? ob.fill
-    : (ob.type === 'group' ? (ob.getObjects().map(fillOf).find(Boolean) || null) : null);
-  $('#row-estilo').hidden = !t && !fillOf(o);
+  ['#field-texto', '#field-fonte', '#row-tamanho', '#prop-negrito', '#prop-italico'].forEach((s) => { $(s).hidden = !t; });
+  const fill = t ? hexFill(t) : hexFill(o);
+  $('#row-estilo').hidden = !!slot || (!t && !fill);
+  $('.color-field').hidden = !fill;
+  if (fill) $('#prop-cor').value = fill;
   if (t) {
     if (document.activeElement !== $('#prop-texto')) $('#prop-texto').value = t.text;
-    const sel = $('#prop-fonte');
-    if ([...sel.options].some((op) => op.value === t.fontFamily)) sel.value = t.fontFamily;
-    $('#prop-tamanho').value = Math.round(t.fontSize);
-    $('#prop-tamanho-val').textContent = Math.round(t.fontSize);
-    $('#prop-negrito').classList.toggle('active', +t.fontWeight >= 700 || t.fontWeight === 'bold');
-    $('#prop-italico').classList.toggle('active', t.fontStyle === 'italic');
-    if (typeof t.fill === 'string' && t.fill.startsWith('#')) $('#prop-cor').value = t.fill;
-  } else if (fillOf(o)) {
-    $('#prop-cor').value = fillOf(o);
+    $('#prop-fonte').value = t.fontFamily;
+    $('#prop-tamanho').value = $('#prop-tamanho-val').textContent = Math.round(t.fontSize);
+    $('#prop-negrito').setAttribute('aria-pressed', String(isBold(t)));
+    $('#prop-italico').setAttribute('aria-pressed', String(t.fontStyle === 'italic'));
   }
-  $('#prop-girar').value = Math.round(o.angle || 0);
-  $('#prop-girar-val').textContent = Math.round(o.angle || 0) + '°';
-  const isSlot = !!(o.data && o.data.slotId && slots.has(o.data.slotId));
-  $('#edit-foto').hidden = !isSlot;
-  if (isSlot) syncZoomSliders();
+  let a = Math.round(o.angle || 0); if (a > 180) a -= 360;
+  $('#prop-girar').value = a;
+  $('#prop-girar-val').textContent = a + '°';
+  $('#row-girar').hidden = role === 'slot-image';
+  $('#edit-foto').hidden = !slot;
+  $('#row-zoom-foto').hidden = !slot || !slot.image;
+  $('#btn-trocar-foto').textContent = slot && slot.image ? 'Ganti foto' : 'Pilih foto';
+  $('#btn-duplicar').hidden = role === 'slot-image';
+  syncZoomSliders();
 }
-$('#prop-texto').addEventListener('input', (e) => {
-  const t = activeTextObj(canvas.getActiveObject()); if (!t) return;
+const isBold = (t) => +t.fontWeight >= 700 || t.fontWeight === 'bold';
+/* ubah properti elemen terpilih, tandai sebagai edit manual, lalu simpan */
+function editActive(fn, onlyText) {
+  const o = canvas.getActiveObject(), t = activeTextObj(o);
+  if (!o || (onlyText && !t)) return;
+  fn(o, t);
+  tag(o, { edited: true });
+  if (o.type === 'group') { o.dirty = true; }
+  o.setCoords();
+  canvas.requestRenderAll(); commit();
+}
+$('#prop-texto').addEventListener('input', (e) => editActive((o, t) => {
   t.set({ text: e.target.value });
-  if (t.data && t.data.role === 'nome') fitName();
-  canvas.requestRenderAll(); commit();
-});
-$('#prop-fonte').addEventListener('change', (e) => {
-  const t = activeTextObj(canvas.getActiveObject()); if (!t) return;
-  t.set({ fontFamily: e.target.value }); canvas.requestRenderAll(); commit();
-});
-$('#prop-tamanho').addEventListener('input', (e) => {
-  const t = activeTextObj(canvas.getActiveObject()); if (!t) return;
+  const role = o.data && o.data.role;
+  if (QUICK.some((q) => q.role === role)) { t.data.raw = e.target.value; if (role === 'modo') t.styles = {}; fitQuick(role); syncQuickFromCanvas(); }
+}, true));
+$('#prop-fonte').addEventListener('change', (e) => editActive((o, t) => t.set({ fontFamily: e.target.value }), true));
+$('#prop-tamanho').addEventListener('input', (e) => editActive((o, t) => {
   t.set({ fontSize: +e.target.value });
-  if (t.data && t.data.role === 'nome') t.data.nameBaseSize = +e.target.value;
+  if (t.data && t.data.baseSize) t.data.baseSize = +e.target.value;
   $('#prop-tamanho-val').textContent = e.target.value;
-  canvas.requestRenderAll(); commit();
-});
-$('#prop-cor').addEventListener('input', (e) => {
-  const o = canvas.getActiveObject(); if (!o) return;
-  const t = activeTextObj(o);
+}, true));
+$('#prop-cor').addEventListener('input', (e) => editActive((o, t) => {
   if (t) t.set({ fill: e.target.value });
-  else if (o.type === 'group') o.getObjects().forEach((c) => { if (c.type !== 'textbox') c.set({ fill: e.target.value }); });
+  else if (o.type === 'group') o.getObjects().forEach((c) => c.set({ fill: e.target.value }));
   else o.set({ fill: e.target.value });
-  canvas.requestRenderAll(); commit();
-});
-$('#prop-negrito').onclick = () => {
-  const t = activeTextObj(canvas.getActiveObject()); if (!t) return;
-  const bold = +t.fontWeight >= 700 || t.fontWeight === 'bold';
-  t.set({ fontWeight: bold ? 500 : 700 }); refreshPanel(); canvas.requestRenderAll(); commit();
-};
-$('#prop-italico').onclick = () => {
-  const t = activeTextObj(canvas.getActiveObject()); if (!t) return;
-  t.set({ fontStyle: t.fontStyle === 'italic' ? 'normal' : 'italic' });
-  refreshPanel(); canvas.requestRenderAll(); commit();
-};
-$('#prop-girar').addEventListener('input', (e) => {
-  const o = canvas.getActiveObject(); if (!o) return;
-  o.set({ angle: +e.target.value }); o.setCoords();
+}));
+$('#prop-negrito').onclick = () => { editActive((o, t) => t.set({ fontWeight: isBold(t) ? 500 : 700 }), true); refreshPanel(); };
+$('#prop-italico').onclick = () => { editActive((o, t) => t.set({ fontStyle: t.fontStyle === 'italic' ? 'normal' : 'italic' }), true); refreshPanel(); };
+$('#prop-girar').addEventListener('input', (e) => editActive((o) => {
+  const c = o.getCenterPoint();
+  o.set({ angle: +e.target.value });
+  o.setPositionByOrigin(c, 'center', 'center');
+  const slot = activeSlot(); if (slot && o === slot.frame) syncSlotFromFrame(slot);
   $('#prop-girar-val').textContent = e.target.value + '°';
-  canvas.requestRenderAll(); commit();
+}));
+$('#prop-zoom-foto').addEventListener('input', (e) => {
+  const slot = activeSlot(); if (!slot || !slot.image) return;
+  zoomSlotAt(slot, +e.target.value / 100, slotCenter(slot)); syncZoomSliders(); commit();
 });
-
-/* ---------------- tab ---------------- */
-function switchTab(name) {
-  const box = $('#advanced-box');
-  if (box && !box.open) { box.open = true; advancedOpen = true; applySimpleMode(); }
-  document.querySelectorAll('.tab').forEach((b) => b.classList.toggle('active', b.dataset.tab === name));
-  document.querySelectorAll('.tab-page').forEach((p) => p.classList.toggle('active', p.id === 'tab-' + name));
-}
-document.querySelectorAll('.tab').forEach((b) => b.onclick = () => switchTab(b.dataset.tab));
 
 /* ---------------- peristiwa kanvas ---------------- */
-canvas.on('mouse:down', (e) => {
-  if (advancedOpen || !e.target) return;
+canvas.on('mouse:up', (e) => {
+  if (!e.isClick || elementMode() || !e.target) return;
   const d = e.target.data || {};
-  if (d.role === 'slot-frame' && d.slotId) {
-    const slot = slots.get(d.slotId);
-    if (slot && !slot.image) pickPhoto(d.slotId);
-  }
+  const slot = d.role === 'slot-frame' && slots.get(d.slotId);
+  if (slot && !slot.image) pickPhoto(d.slotId);
 });
-canvas.on('selection:created', refreshPanel);
-canvas.on('selection:updated', refreshPanel);
-canvas.on('selection:cleared', refreshPanel);
-canvas.on('object:modified', (e) => {
-  const o = e.target;
-  if (o && o.data && o.data.role === 'slot-frame') {
-    const slot = slots.get(o.data.slotId);
-    if (slot) syncSlotFromFrame(slot);
-  }
-  if (o && o.data && o.data.role === 'slot-image') {
-    const slot = slots.get(o.data.slotId);
-    if (slot) clampImage(slot);
-  }
-  refreshPanel();
-  commit();
-});
+['selection:created', 'selection:updated', 'selection:cleared'].forEach((ev) => canvas.on(ev, refreshPanel));
 canvas.on('object:moving', (e) => {
-  const o = e.target;
-  if (o && o.data && o.data.role === 'slot-image') {
-    const slot = slots.get(o.data.slotId);
-    if (slot) clampImage(slot);
-  }
+  const d = e.target.data || {}, slot = slots.get(d.slotId);
+  if (!slot) return;
+  if (d.role === 'slot-image') clampImage(slot); else if (d.role === 'slot-frame') syncSlotFromFrame(slot);
 });
-canvas.on('object:added', commit);
-canvas.on('object:removed', commit);
-canvas.on('text:changed', commit);
+canvas.on('object:modified', (e) => {
+  const o = e.target, d = (o && o.data) || {}, slot = slots.get(d.slotId);
+  if (slot && d.role === 'slot-frame') syncSlotFromFrame(slot);
+  if (slot && d.role === 'slot-image') clampImage(slot);
+  else if (o) tag(o, { edited: true });
+  refreshPanel(); commit();
+});
+canvas.on('text:changed', (e) => {
+  const t = e.target; tag(t, { edited: true, raw: t.text });
+  if (t.data.role === 'modo') t.styles = {};
+  syncQuickFromCanvas(); refreshPanel(); commit();
+});
+canvas.on('text:editing:exited', (e) => {
+  if (QUICK.some((q) => q.role === e.target.data.role)) { fitQuick(e.target.data.role); canvas.requestRenderAll(); commit(); }
+});
 
 document.addEventListener('keydown', (e) => {
-  const tagName = (document.activeElement || {}).tagName;
-  if (tagName === 'INPUT' || tagName === 'TEXTAREA' || tagName === 'SELECT') return;
-  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); e.shiftKey ? redo() : undo(); }
-  else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') { e.preventDefault(); redo(); }
-  else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'd') { e.preventDefault(); duplicateActive(); }
-  else if ((e.key === 'Delete' || e.key === 'Backspace') && current) { deleteActive(); }
+  if (!current || !ready || $('#save-overlay').open) return;
+  const el = document.activeElement, tn = el && el.tagName;
+  if (tn === 'TEXTAREA' || tn === 'SELECT' || (tn === 'INPUT' && el.type !== 'range')) return;
+  const mod = e.ctrlKey || e.metaKey, k = e.key.toLowerCase();
+  if (mod && k === 'z') { e.preventDefault(); if (e.shiftKey) redo(); else undo(); }
+  else if (mod && k === 'y') { e.preventDefault(); redo(); }
+  else if (mod && k === 'd' && elementMode()) { e.preventDefault(); duplicateActive(); }
+  else if ((k === 'delete' || k === 'backspace') && canvas.getActiveObject()) { e.preventDefault(); deleteActive(); }
+  else if (k === 'escape') { canvas.discardActiveObject(); canvas.requestRenderAll(); }
+  else if (k.startsWith('arrow') && tn !== 'INPUT' && !(el && el.closest('#tabbar'))) {
+    const o = canvas.getActiveObject(), slot = activeSlot(); if (!o) return;
+    e.preventDefault();
+    const dir = k.slice(5);
+    if (slot && o === slot.image) nudge(slot, dir);
+    else {
+      const s = e.shiftKey ? 40 : 8;
+      o.set({ left: o.left + ({ left: -s, right: s }[dir] || 0), top: o.top + ({ up: -s, down: s }[dir] || 0) });
+      o.setCoords(); tag(o, { edited: true });
+      if (slot) syncSlotFromFrame(slot);
+      canvas.requestRenderAll();
+    }
+    commit();
+  }
 });
+/* tab ditutup atau aplikasi pindah ke latar: jangan sampai perubahan terakhir hilang */
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') leaveProject(); });
+window.addEventListener('pagehide', leaveProject);
 
-/* ---------------- ekspor ---------------- */
+/* ---------------- unduh dan bagikan ---------------- */
 function exportDataURL(format) {
+  const active = canvas.getActiveObject();
+  if (active && active.isEditing) active.exitEditing();
   canvas.discardActiveObject();
-  const zoom = canvas.getZoom();
   canvas.setZoom(1);
   canvas.setDimensions({ width: W, height: H });
   canvas.renderAll();
-  const url = canvas.toDataURL({ format, quality: format === 'jpeg' ? 0.92 : 1, multiplier: 1 });
-  canvas.setZoom(zoom);
-  fitStage();
-  return url;
+  try {
+    return canvas.toDataURL({ format, quality: format === 'jpeg' ? 0.92 : 1, multiplier: 1 });
+  } finally { fitStage(); canvas.renderAll(); }
 }
 let saveFormat = 'jpeg';
-document.querySelectorAll('.format-btn').forEach((b) => {
+$$('[data-format]').forEach((b) => {
   b.onclick = () => {
     saveFormat = b.dataset.format;
-    document.querySelectorAll('.format-btn').forEach((x) => x.classList.toggle('active', x === b));
+    $$('[data-format]').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
   };
 });
-function posterFileName(format) {
-  const nome = ($('#in-nome').value.trim() || 'poster').toLowerCase()
+function posterFile() {
+  const nome = (isSimple() ? '' : $('#in-nome').value).trim().toLowerCase()
     .normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
-  return 'poster-peringatan-' + (nome || 'poster') + '.' + (format === 'jpeg' ? 'jpg' : 'png');
-}
-function dataURLToBlob(url) {
-  const [head, body] = url.split(',');
-  const mime = (head.match(/data:([^;]+)/) || [])[1] || 'image/jpeg';
-  const bin = atob(body);
-  const arr = new Uint8Array(bin.length);
+  const [head, body] = exportDataURL(saveFormat).split(',');
+  const type = head.match(/data:([^;]+)/)[1], bin = atob(body), arr = new Uint8Array(bin.length);
   for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
-  return new Blob([arr], { type: mime });
+  return new File([arr], 'poster-peringatan-' + (nome || current.id) + (type === 'image/png' ? '.png' : '.jpg'), { type });
 }
-function showSaveOverlay(format) {
-  const img = $('#save-overlay-img');
-  img.src = exportDataURL(format || saveFormat);
-  $('#save-overlay').hidden = false;
-}
-function downloadBlob(blob, filename) {
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = filename;
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 4000);
-}
-async function savePoster(format) {
-  format = format || saveFormat;
-  const btns = [$('#btn-save'), $('#btn-save-top')].filter(Boolean);
-  btns.forEach((b) => { b.disabled = true; });
+function canShareFiles() {
   try {
-    const blob = dataURLToBlob(exportDataURL(format));
-    const filename = posterFileName(format);
-    const file = new File([blob], filename, { type: blob.type });
-    if (navigator.share && navigator.canShare && navigator.canShare({ files: [file] })) {
-      try {
-        await navigator.share({ files: [file], title: 'Poster Peringatan Penipuan' });
-        toast('Poster siap disimpan atau dikirim.');
-        return;
-      } catch (e) {
-        if (e && e.name === 'AbortError') {
-          toast('Simpan dibatalkan. Tekan Simpan Poster lagi kalau sudah siap.');
-          return;
-        }
-        /* share gagal bukan karena batal: lanjut unduhan biasa */
-      }
-    }
-    downloadBlob(blob, filename);
-    toast('Poster terunduh. Cek folder Download atau Galeri.');
-  } catch (e) {
-    console.error(e);
-    showSaveOverlay(format);
-  } finally {
-    btns.forEach((b) => { b.disabled = false; });
-  }
+    return !!(navigator.share && navigator.canShare && navigator.canShare({ files: [new File(['x'], 'x.jpg', { type: 'image/jpeg' })] }));
+  } catch (e) { return false; }
 }
-function download(format) { return savePoster(format); }
-$('#btn-save').onclick = () => savePoster();
-$('#btn-save-top').onclick = () => savePoster();
-$('#btn-longpress').onclick = () => showSaveOverlay();
-$('#btn-close-overlay').onclick = () => { $('#save-overlay').hidden = true; };
+function refreshSaveTab() {
+  const missing = [];
+  if (slots.has('foto1') && !slots.get('foto1').image) missing.push('foto orang');
+  if (slots.has('foto2') && !slots.get('foto2').image) missing.push('foto bukti');
+  if (!isSimple() && byRole('nome') && !$('#in-nome').value.trim()) missing.push('nama');
+  $('#save-warn').hidden = !missing.length;
+  $('#save-warn').textContent = 'Belum diisi: ' + missing.join(', ') + '.';
+  $('#btn-share').hidden = !canShareFiles();
+}
+function busy(btn, on) { btn.disabled = on; btn.setAttribute('aria-busy', String(on)); }
+/* beri browser satu kesempatan menggambar status tombol sebelum ekspor yang berat */
+const nextPaint = () => new Promise((r) => { setTimeout(r, 30); });
+async function savePoster() {
+  if (!ready) return;
+  const btn = $('#btn-save'); busy(btn, true);
+  await nextPaint();
+  try {
+    const file = posterFile(), url = URL.createObjectURL(file), a = document.createElement('a');
+    a.href = url; a.download = file.name;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 20000);
+    toast('Poster diunduh. Cek folder Download.');
+  } catch (e) { console.error(e); toast('Unduhan gagal. Coba "Tampilkan gambarnya".'); } finally { busy(btn, false); }
+}
+async function sharePoster() {
+  if (!ready) return;
+  const btn = $('#btn-share'); busy(btn, true);
+  await nextPaint();
+  try {
+    await navigator.share({ files: [posterFile()] });
+  } catch (e) {
+    if (e && e.name !== 'AbortError') toast('Tidak bisa membuka menu bagikan. Pakai Unduh poster.');
+  } finally { busy(btn, false); }
+}
+$('#btn-save').onclick = savePoster;
+$('#btn-share').onclick = sharePoster;
+$('#btn-longpress').onclick = () => {
+  if (!ready) return;
+  const img = new Image(); img.alt = 'Poster hasil buatanmu'; img.src = exportDataURL(saveFormat);
+  $('#save-overlay-slot').replaceChildren(img);
+  $('#save-overlay').showModal();
+};
+$('#btn-close-overlay').onclick = () => $('#save-overlay').close();
+$('#save-overlay').addEventListener('close', () => $('#save-overlay-slot').replaceChildren());
 
-let toastTimer = null;
-function toast(msg) {
-  const el = $('#toast');
-  el.textContent = msg;
+let toastTimer = 0;
+function toast(msg, action) {
+  const el = $('#toast'), b = $('#toast-action');
+  $('#toast-text').textContent = msg;
+  b.hidden = !action;
+  if (action) { b.textContent = action.label; b.onclick = () => { el.classList.remove('show'); action.run(); }; }
   el.classList.add('show');
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => el.classList.remove('show'), 3200);
+  toastTimer = setTimeout(() => el.classList.remove('show'), action ? 6000 : Math.max(3200, msg.length * 60));
 }
 
 /* ---------------- mulai ---------------- */
 async function init() {
-  const fonts = [
-    '90px Anton', '90px "Archivo Black"', '700 60px "Archivo Narrow"',
-    '700 italic 60px "Barlow Condensed"', '700 60px "Barlow Condensed"', '600 60px "Barlow Condensed"',
-    '600 italic 60px Barlow', '700 60px Barlow', '500 60px Barlow',
-    '500 60px Oswald', '600 60px Oswald', '700 60px Oswald', '900 60px "Playfair Display"', 'italic 700 60px "Playfair Display"',
-    '60px "Alfa Slab One"', '60px Rye', '60px Bangers', '60px "Luckiest Guy"', '60px "Special Elite"',
-  ];
-  renderGallery();
-  const status = $('#app-status'); if (status) status.hidden = true;
-  await withTimeout(Promise.all(fonts.map((f) => document.fonts.load(f))), 2500, 'font timeout').catch(() => {});
-  const tpl = params.get('template');
-  if (tpl && REGISTRY[tpl]) await openTemplate(tpl, false);
-  else route(false);
+  setLang(store.get('poster-lang') || 'pt');
+  await route();
+  $('#app-status').hidden = true;
   window.__ready = true;
 }
 window.__editor = {
-  canvas, slots, exportDataURL, fillExample, openTemplate, showGallery, savePoster, downloadBlob,
-  get current() { return current; },
+  canvas, slots, exportDataURL, fillExample, openTemplate, showGallery, savePoster,
+  get current() { return current; }, get ready() { return ready; }, get lang() { return lang; },
   templates: REGISTRY, order: TEMPLATE_ORDER,
 };
 init();
