@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Waspada Penipuan — Editor Poster</title>
+<meta name="description" content="Buat poster peringatan penipuan: pilih template, edit teks, nama, foto, dan kolom, lalu unduh resolusi tinggi.">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+<!-- ============ GALERI ============ -->
+<div id="view-gallery">
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-mark" aria-hidden="true">!</span>
+      <div class="brand-text">
+        <strong>WASPADA PENIPUAN</strong>
+        <small>Editor Poster</small>
+      </div>
+    </div>
+    <div class="top-actions">
+      <span class="gallery-count" id="gallery-count"></span>
+    </div>
+  </header>
+
+  <section class="gallery-hero">
+    <h1>Pilih template poster</h1>
+    <p>Paling simpel tinggal tambah foto. Mau pakai nama juga bisa. Isi poster berbahasa Portugis Brasil, foto tidak diunggah ke server.</p>
+    <div class="gallery-tools">
+      <label class="search-box">
+        <span aria-hidden="true">⌕</span>
+        <input id="gallery-search" type="search" placeholder="Cari template..." autocomplete="off">
+      </label>
+      <div class="filter-row group-row" role="group" aria-label="Pilih jenis template">
+        <button class="filter-btn group-btn active" data-filter="asli">Paling Simpel: Tinggal Tambah Foto</button>
+        <button class="filter-btn group-btn" data-filter="nama">Bisa Isi Nama</button>
+      </div>
+    </div>
+  </section>
+
+  <p class="app-status" id="app-status">Memuat editor...</p>
+  <main class="gallery-grid" id="gallery-grid"></main>
+  <p class="gallery-empty" id="gallery-empty" hidden>Tidak ada template yang cocok. Coba kata kunci lain.</p>
+
+  <footer class="gallery-foot">
+    <p>Pastikan informasi di poster benar sebelum dibagikan. Poster ini menyebut dugaan, bukan vonis. Simpan bukti asli dan laporkan ke pihak berwenang.</p>
+  </footer>
+</div>
+
+<!-- ============ EDITOR ============ -->
+<div id="view-editor" hidden>
+  <header class="topbar editor-topbar">
+    <button id="btn-back" class="icon-btn big-touch" title="Kembali ke galeri" aria-label="Kembali ke galeri">←</button>
+    <div class="brand-text editor-title-wrap">
+      <strong id="editor-title">Editor Poster</strong>
+      <small id="autosave-status">Tersimpan otomatis ✓</small>
+    </div>
+    <button id="btn-save-top" class="primary-btn save-top-btn">Simpan</button>
+  </header>
+
+  <main class="layout">
+    <section class="stage-wrap" id="stage-wrap">
+      <div class="stage" id="stage">
+        <canvas id="poster"></canvas>
+      </div>
+      <div class="editor-loading" id="editor-loading" hidden><p id="editor-loading-text">Memuat template...</p><button id="btn-retry-open" class="primary-btn" hidden>Coba Lagi</button></div>
+      <p class="stage-hint">Ketuk kotak foto di poster untuk memasukkan foto. Geser foto dengan jari untuk mengatur posisinya.</p>
+    </section>
+
+    <aside class="panel simple-panel">
+      <section class="step-card" id="step-data">
+        <h2><span class="step-num">1</span> Isi nama dan modus</h2>
+        <label class="field">
+          <span>Nama orang</span>
+          <input id="in-nome" type="text" maxlength="42" placeholder="Tulis nama orangnya" autocomplete="off">
+        </label>
+        <label class="field">
+          <span>Kota</span>
+          <input id="in-cidade" type="text" maxlength="42" placeholder="Tulis kotanya" autocomplete="off">
+        </label>
+        <label class="field">
+          <span>Modus penipuannya</span>
+          <textarea id="in-modo" rows="2" maxlength="110"></textarea>
+        </label>
+      </section>
+
+      <section class="step-card">
+        <h2><span class="step-num" id="step-foto-num">2</span> <span id="step-foto-title">Masukkan foto</span></h2>
+        <button class="photo-big-btn" id="up-foto1">
+          <span class="photo-big-ico">▣</span>
+          <span class="photo-big-text"><strong>Foto Orang</strong><small id="status-foto1">Ketuk untuk pilih foto vertikal</small></span>
+          <span class="photo-check" id="check-foto1" hidden>✓</span>
+        </button>
+        <label class="slider-row simple-zoom" id="zoomrow-foto1" hidden><span>Zoom</span><input id="zoom-foto1" type="range" min="100" max="300" value="100"></label>
+        <div id="card-foto2">
+          <button class="photo-big-btn" id="up-foto2">
+            <span class="photo-big-ico">▤</span>
+            <span class="photo-big-text"><strong>Foto Bukti</strong><small id="status-foto2">Ketuk untuk pilih foto horizontal</small></span>
+            <span class="photo-check" id="check-foto2" hidden>✓</span>
+          </button>
+          <label class="slider-row simple-zoom" id="zoomrow-foto2" hidden><span>Zoom</span><input id="zoom-foto2" type="range" min="100" max="300" value="100"></label>
+        </div>
+        <p class="note" id="photo-note">Foto orang masuk frame vertikal, foto bukti masuk frame horizontal. Sesudah masuk, geser fotonya langsung di poster.</p>
+      </section>
+
+      <section class="step-card">
+        <h2><span class="step-num" id="step-save-num">3</span> Simpan poster</h2>
+        <p class="note">Tekan tombol merah besar di bawah. Kamu bisa simpan ke Galeri atau langsung kirim ke WhatsApp.</p>
+        <div class="format-row" role="group" aria-label="Pilih format file">
+          <button class="format-btn active" data-format="jpeg">JPG ringan</button>
+          <button class="format-btn" data-format="png">PNG tajam</button>
+        </div>
+        <button id="btn-longpress" class="wide-btn">Tidak bisa simpan? Tampilkan gambar</button>
+        <p class="note">Pekerjaanmu tersimpan otomatis di HP ini. Periksa kebenaran informasi sebelum membagikan poster.</p>
+      </section>
+
+      <details class="advanced-box" id="advanced-box">
+        <summary>Fitur Lanjut</summary>
+        <div class="advanced-body">
+          <div class="row-btns">
+            <button id="btn-undo" class="ghost-btn dark">↩ Urungkan</button>
+            <button id="btn-redo" class="ghost-btn dark">↪ Ulangi</button>
+            <button id="btn-reset" class="ghost-btn dark">Atur Ulang</button>
+            <button id="btn-exemplo" class="ghost-btn dark">Contoh fiktif</button>
+          </div>
+          <div class="zoom-bar advanced-zoom">
+            <button id="zoom-out" aria-label="Perkecil tampilan">−</button>
+            <span id="zoom-label">100%</span>
+            <button id="zoom-in" aria-label="Perbesar tampilan">+</button>
+            <button id="zoom-fit">Pas Layar</button>
+          </div>
+          <nav class="tabs tabs-2" role="tablist">
+            <button class="tab active" data-tab="tambah" role="tab">Tambah</button>
+            <button class="tab" data-tab="edit" role="tab">Edit Elemen</button>
+          </nav>
+          <div class="tab-page active" id="tab-tambah">
+            <div class="add-grid">
+              <button class="add-btn" id="add-texto"><span class="add-ico">T</span>Teks</button>
+              <button class="add-btn" id="add-colunas"><span class="add-ico">▥</span>Blok 2 kolom</button>
+              <button class="add-btn" id="add-foto"><span class="add-ico">▣</span>Slot foto</button>
+              <button class="add-btn" id="add-aviso"><span class="add-ico">!</span>Kotak peringatan</button>
+              <button class="add-btn" id="add-adesivo"><span class="add-ico">★</span>Stiker</button>
+              <button class="add-btn" id="add-lista"><span class="add-ico">✓</span>Daftar</button>
+            </div>
+            <div class="row-btns">
+              <button id="btn-duplicar" class="ghost-btn dark">Duplikat</button>
+              <button id="btn-excluir" class="ghost-btn dark danger">Hapus</button>
+              <button id="btn-subir" class="ghost-btn dark">Layer ↑</button>
+              <button id="btn-descer" class="ghost-btn dark">Layer ↓</button>
+            </div>
+          </div>
+          <div class="tab-page" id="tab-edit">
+            <h2 id="edit-title">Belum ada elemen terpilih</h2>
+            <p class="note" id="edit-empty">Ketuk elemen di poster untuk melihat pilihan editnya di sini.</p>
+            <div id="edit-controls" hidden>
+              <label class="field" id="field-texto"><span>Teks</span><textarea id="prop-texto" rows="3"></textarea></label>
+              <label class="field" id="field-fonte"><span>Font</span>
+                <select id="prop-fonte">
+                  <option value="Anton">Anton (judul kuat)</option>
+                  <option value="Archivo Black">Archivo Black</option>
+                  <option value="Archivo Narrow">Archivo Narrow</option>
+                  <option value="Barlow Condensed">Barlow Condensed</option>
+                  <option value="Barlow">Barlow</option>
+                  <option value="Oswald">Oswald</option>
+                  <option value="Playfair Display">Playfair Display (klasik)</option>
+                  <option value="Alfa Slab One">Alfa Slab One</option>
+                  <option value="Rye">Rye (vintage)</option>
+                  <option value="Bangers">Bangers (komik)</option>
+                  <option value="Luckiest Guy">Luckiest Guy (komik)</option>
+                  <option value="Special Elite">Special Elite (mesin tik)</option>
+                </select>
+              </label>
+              <label class="slider-row" id="row-tamanho"><span>Ukuran</span><input id="prop-tamanho" type="range" min="14" max="360" value="64"><output id="prop-tamanho-val">64</output></label>
+              <div class="row-btns" id="row-estilo">
+                <button id="prop-negrito" class="ghost-btn dark toggle" title="Tebal"><b>B</b></button>
+                <button id="prop-italico" class="ghost-btn dark toggle" title="Miring"><i>I</i></button>
+                <label class="color-field">Warna <input id="prop-cor" type="color" value="#ffffff"></label>
+              </div>
+              <label class="slider-row"><span>Putar</span><input id="prop-girar" type="range" min="-45" max="45" value="0"><output id="prop-girar-val">0°</output></label>
+              <div id="edit-foto" hidden>
+                <label class="slider-row"><span>Zoom foto</span><input id="prop-zoom-foto" type="range" min="100" max="300" value="100"></label>
+                <button id="btn-trocar-foto" class="wide-btn">Ganti foto ini</button>
+              </div>
+              <div class="row-btns">
+                <button id="btn-duplicar2" class="ghost-btn dark">Duplikat</button>
+                <button id="btn-excluir2" class="ghost-btn dark danger">Hapus</button>
+                <button id="btn-subir2" class="ghost-btn dark">Layer ↑</button>
+                <button id="btn-descer2" class="ghost-btn dark">Layer ↓</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </details>
+      <div class="panel-spacer"></div>
+    </aside>
+  </main>
+
+  <div class="save-bar">
+    <button id="btn-save" class="save-main-btn">⬇ Simpan Poster</button>
+  </div>
+</div>
+
+<div class="save-overlay" id="save-overlay" hidden>
+  <div class="save-overlay-card">
+    <h2>Tekan lama gambar ini</h2>
+    <p>Lalu pilih <strong>Download gambar</strong> atau <strong>Simpan gambar</strong>.</p>
+    <img id="save-overlay-img" alt="Poster hasil buatanmu">
+    <button id="btn-close-overlay" class="primary-btn">Tutup</button>
+  </div>
+</div>
+
+<input type="file" id="file-input" accept="image/*" hidden>
+<div class="toast" id="toast" role="status"></div>
+
+<script src="js/fabric-loader.js"></script>
+</body>
+</html>
