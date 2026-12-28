@@ -73,8 +73,8 @@
       placeholderFill: '#dddddd', placeholderTextFill: '#9a9a9a', labelSize: 44,
     };
     /* frame orang vertikal kiri, frame bukti horizontal kanan atas */
-    createSlot('foto1', 147, 676, 500, 940, 'FOTO DA PESSOA', slotOpts);
-    createSlot('foto2', 720, 676, 690, 400, 'FOTO DA PROVA', slotOpts);
+    createSlot('foto1', 147, 676, 600, 900, 'FOTO DA PESSOA', slotOpts);
+    createSlot('foto2', 810, 676, 600, 400, 'FOTO DA PROVA', slotOpts);
 
     /* stempel GOLPISTA miring di foto 1 */
     const stampBg = rect({
@@ -85,16 +85,16 @@
       left: 0, top: 12, width: 302, textAlign: 'center',
       fontFamily: 'Oswald', fontWeight: 700, fontSize: 58, fill: MAROON,
     });
-    add(group([stampBg, stampTx], { left: 172, top: 1408, angle: -4, opacity: 0.92 }),
-      { role: 'adesivo', nome: 'Stempel GOLPISTA' });
+    add(group([stampBg, stampTx], { left: 172, top: 1364, angle: -4, opacity: 0.92 }),
+      { role: 'adesivo', nome: 'Stempel GOLPISTA', bawah: 30 });
 
     /* label PROVA di frame bukti */
     const provaBg = rect({ left: 0, top: 0, width: 220, height: 72, rx: 8, ry: 8, fill: 'rgba(247,241,222,.9)', stroke: MAROON, strokeWidth: 5 });
     const provaTx = text('PROVA', { left: 0, top: 10, width: 220, textAlign: 'center', fontFamily: 'Oswald', fontWeight: 700, fontSize: 50, fill: MAROON });
-    add(group([provaBg, provaTx], { left: 740, top: 694, angle: -3 }), { role: 'adesivo', nome: 'Label PROVA' });
+    add(group([provaBg, provaTx], { left: 826, top: 690, angle: -3 }), { role: 'adesivo', nome: 'Label PROVA' });
 
     /* plat nama menyatu di bawah frame vertikal orang */
-    namePlate(172, 1506, 450, {
+    namePlate(172, 1470, 550, {
       h: 78, rx: 4, fill: 'rgba(247,241,222,.96)', stroke: MAROON, strokeWidth: 3,
       nameFill: MAROON, cityFill: '#3a3a3a', font: 'Oswald', cityFont: 'Oswald',
       nameSize: 40, citySize: 25,
@@ -102,23 +102,23 @@
 
     /* kotak kanan berbingkai */
     add(rect({
-      left: 720, top: 1116, width: 690, height: 574, fill: 'rgba(255,252,240,.35)',
+      left: 792, top: 1116, width: 636, height: 574, fill: 'rgba(255,252,240,.35)',
       stroke: INK, strokeWidth: 3,
     }), { role: 'caixa', nome: 'Kotak perhatian' });
     add(rect({
-      left: 736, top: 1132, width: 658, height: 542, fill: 'rgba(0,0,0,0)',
+      left: 808, top: 1132, width: 604, height: 542, fill: 'rgba(0,0,0,0)',
       stroke: INK, strokeWidth: 1.5, selectable: false, evented: false,
     }), { role: 'ornamento', nome: 'Bingkai kotak perhatian' });
     add(group([
-      diamond(736, 1132, 11), diamond(1394, 1132, 11), diamond(736, 1674, 11), diamond(1394, 1674, 11),
+      diamond(808, 1132, 11), diamond(1412, 1132, 11), diamond(808, 1674, 11), diamond(1412, 1674, 11),
     ], { selectable: false, evented: false }), { role: 'ornamento', nome: 'Hiasan sudut kotak' });
 
     add(text('ATENÇÃO:', {
-      left: 736, top: 1144, width: 658, textAlign: 'center',
+      left: 808, top: 1144, width: 604, textAlign: 'center',
       fontFamily: 'Playfair Display', fontWeight: 900, fontSize: 80, fill: MAROON,
     }), { role: 'texto' });
     add(text('Esta pessoa pode estar:', {
-      left: 736, top: 1244, width: 658, textAlign: 'center',
+      left: 808, top: 1244, width: 604, textAlign: 'center',
       fontFamily: 'Playfair Display', fontWeight: 700, fontStyle: 'italic',
       fontSize: 44, fill: INK,
     }), { role: 'texto' });
@@ -129,15 +129,15 @@
       { y: 1464, txt: 'Deixando dívidas e prejuízos', role: 'texto' },
     ];
     for (const it of items) {
-      add(diamond(782, it.y + 22, 12, MAROON), { role: 'ornamento', nome: 'Penanda daftar' });
+      add(diamond(846, it.y + 22, 12, MAROON), { role: 'ornamento', nome: 'Penanda daftar' });
       add(text(it.txt, {
-        left: 812, top: it.y, width: 560, fontFamily: 'Playfair Display', fontWeight: 700,
+        left: 874, top: it.y, width: 518, fontFamily: 'Playfair Display', fontWeight: 700,
         fontSize: 34, fill: INK, lineHeight: 1.12,
       }), { role: it.role });
     }
 
     /* kotak hitam peringatan */
-    add(rect({ left: 762, top: 1532, width: 606, height: 132, fill: '#1c1c1c' }),
+    add(rect({ left: 830, top: 1532, width: 560, height: 132, fill: '#1c1c1c' }),
       { role: 'caixa', nome: 'Kotak larangan bayar' });
     const warn = [
       { y: 1550, txt: 'NÃO FAÇA PAGAMENTOS!' },
@@ -145,8 +145,8 @@
     ];
     for (const wn of warn) {
       add(text(wn.txt, {
-        left: 762, top: wn.y, width: 606, textAlign: 'center',
-        fontFamily: 'Playfair Display', fontWeight: 900, fontSize: 44, fill: CREAM,
+        left: 830, top: wn.y, width: 560, textAlign: 'center',
+        fontFamily: 'Playfair Display', fontWeight: 900, fontSize: 40, fill: CREAM,
       }), { role: 'texto' });
     }
 
@@ -154,7 +154,7 @@
     rule(1732);
     add(text('PROTEJA-SE! Desconfie, denuncie e ajude a evitar novos golpes.', {
       left: 128, top: 1772, width: 1280, textAlign: 'center',
-      fontFamily: 'Playfair Display', fontWeight: 700, fontSize: 44, fill: INK,
+      fontFamily: 'Playfair Display', fontWeight: 700, fontSize: 40, fill: INK,
     }), { role: 'texto' });
     add(rect({ left: 128, top: 1848, width: 1280, height: 92, fill: MAROON }),
       { role: 'banner', nome: 'Pita bawah' });
