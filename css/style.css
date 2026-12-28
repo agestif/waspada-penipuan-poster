@@ -203,6 +203,8 @@ input,textarea{caret-color:var(--blue)}
 .photo-text small{color:var(--soft);font-size:14.5px}
 .photo-tools{margin-top:12px;display:grid;gap:8px}
 .zoom-row,.nudge-row{display:flex;align-items:center;gap:8px}
+.turn-row{display:flex;gap:8px}
+.turn-row .btn{flex:1}
 .nudge-row .btn[data-act=remove]{margin-left:auto;color:var(--red)}
 input[type=range]{flex:1;min-width:0;height:var(--tap);cursor:pointer}
 
