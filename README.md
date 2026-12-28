@@ -82,7 +82,7 @@ dengan fetch.
 
 ## Struktur
 
-- `js/app.js`: slot foto, teks, simpan otomatis, galeri, editor, unduh
+- `js/app.js`: slot foto (geser, zoom, putar 90°), teks, simpan otomatis, galeri, editor, unduh
 - `js/gestures.js`: cubit, ketuk dua kali, roda mouse, seret-lepas file
 - `js/lang-ms.js`, `js/lang-ms-2.js`: teks poster bahasa Melayu
 - `js/templates/kit.js`: gambar, corak, dan enam susunan untuk desain bertema

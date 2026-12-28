@@ -16,6 +16,8 @@
     <symbol id="i-back" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></symbol>
     <symbol id="i-undo" viewBox="0 0 24 24"><path d="M8 5L4 9l4 4"/><path d="M4 9h10a5.5 5.5 0 0 1 0 11H9"/></symbol>
     <symbol id="i-redo" viewBox="0 0 24 24"><path d="M16 5l4 4-4 4"/><path d="M20 9H10a5.5 5.5 0 0 0 0 11h5"/></symbol>
+    <symbol id="i-rotate-left" viewBox="0 0 24 24"><path d="M4.500 4.500V9.500h5"/><path d="M5 9.500a8 8 0 1 1-.800 5"/></symbol>
+    <symbol id="i-rotate-right" viewBox="0 0 24 24"><path d="M19.500 4.500V9.500h-5"/><path d="M19 9.500a8 8 0 1 0 .800 5"/></symbol>
     <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></symbol>
     <symbol id="i-photo" viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><circle cx="9" cy="10" r="1.8"/><path d="M4 17l5-4 3.5 2.8L16 12l4.5 4.5"/></symbol>
     <symbol id="i-text" viewBox="0 0 24 24"><path d="M5 7.5V5h14v2.5M12 5v14M9 19h6"/></symbol>
@@ -128,7 +130,7 @@
         </button>
         <div class="photo-tools" id="tools-foto2" data-slot="foto2" hidden></div>
       </div>
-      <p class="note" id="photo-note">Ketuk kotak foto di poster juga bisa. Geser foto untuk mengatur posisi, cubit untuk memperbesar, ketuk dua kali untuk zoom cepat.</p>
+      <p class="note" id="photo-note">Ketuk kotak foto di poster juga bisa. Geser foto untuk mengatur posisi, cubit untuk memperbesar, ketuk dua kali untuk zoom cepat. Kalau fotonya miring, pakai tombol putar.</p>
     </section>
 
     <!-- TEKS -->
@@ -183,7 +185,10 @@
         <label class="slider-row" id="row-girar"><span>Putar</span><input id="prop-girar" type="range" min="-45" max="45" value="0"><output id="prop-girar-val">0°</output></label>
         <div id="edit-foto" hidden>
           <label class="slider-row" id="row-zoom-foto"><span>Zoom foto</span><input id="prop-zoom-foto" type="range" min="100" max="300" value="100"><output id="prop-zoom-val">100%</output></label>
-          <button type="button" id="btn-trocar-foto" class="btn">Pilih foto</button>
+          <div class="turn-row">
+            <button type="button" id="btn-trocar-foto" class="btn">Pilih foto</button>
+            <button type="button" id="btn-putar-foto" class="btn"><svg class="ico" aria-hidden="true"><use href="#i-rotate-right"/></svg>Putar foto</button>
+          </div>
         </div>
       </div>
       <div id="edit-empty">

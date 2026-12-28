@@ -319,11 +319,12 @@ function setPlaceholderVisible(slot, on) {
   if (slot.placeholder) slot.placeholder.visible = on;
   if (slot.placeholderBg) slot.placeholderBg.visible = on;
 }
-async function setSlotImage(slotId, src, view) {
+/* expect: batal kalau fotonya sudah diganti atau dihapus selagi gambar dimuat */
+async function setSlotImage(slotId, src, view, expect) {
   const seq = openSeq;
   const img = await loadImg(src);
   const slot = slots.get(slotId);
-  if (seq !== openSeq || !slot) throw STALE;
+  if (seq !== openSeq || !slot || (expect && slot.image !== expect)) throw STALE;
   if (slot.image) canvas.remove(slot.image);
   tag(img, { role: 'slot-image', slotId, nome: 'Foto' });
   slot.image = img;
@@ -332,6 +333,43 @@ async function setSlotImage(slotId, src, view) {
   canvas.insertAt(img, Math.max(0, canvas.getObjects().indexOf(slot.border)), false);
   setPlaceholderVisible(slot, false);
   photoChanged();
+}
+/* ---------- putar foto 90 derajat ----------
+   Pikselnya digambar ulang, jadi hasilnya foto biasa untuk zoom, simpan, dan unduh.
+   Sumber awal diingat selama halaman terbuka supaya putaran berulang tidak makin buram. */
+const turnedFrom = new Map();
+let turnQueue = Promise.resolve();
+function turnPixels(el, turn) {
+  const w = el.naturalWidth || el.width, h = el.naturalHeight || el.height;
+  const c = document.createElement('canvas'), g = c.getContext('2d');
+  c.width = turn % 2 ? h : w; c.height = turn % 2 ? w : h;
+  g.translate(c.width / 2, c.height / 2);
+  g.rotate(turn * Math.PI / 2);
+  g.drawImage(el, -w / 2, -h / 2, w, h);
+  return c.toDataURL('image/jpeg', 0.92);
+}
+/* dir: 1 = searah jarum jam, -1 = sebaliknya */
+function rotatePhoto(slotId, dir) {
+  const seq = openSeq;
+  turnQueue = turnQueue.then(async () => {
+    const slot = slots.get(slotId), img = slot && slot.image;
+    if (seq !== openSeq || !img) return;
+    const now = img.getSrc(), from = turnedFrom.get(now) || { src: now, turn: 0 };
+    const turn = (from.turn + dir + 4) % 4;
+    let src = from.src;
+    if (turn) {
+      src = turnPixels((await loadImg(from.src)).getElement(), turn);
+      turnedFrom.set(src, { src: from.src, turn });
+      if (turnedFrom.size > 12) turnedFrom.delete(turnedFrom.keys().next().value);
+    }
+    if (seq !== openSeq || slot.image !== img) return;
+    const a = imagePointAt(slot, slotCenter(slot)), active = canvas.getActiveObject() === img;
+    const view = dir > 0 ? { u: 1 - a.v, v: a.u } : { u: a.v, v: 1 - a.u };
+    await setSlotImage(slotId, src, Object.assign(view, { zoom: slot.zoom }), img);
+    if (active) canvas.setActiveObject(slot.image);
+    refreshPanel();
+  }).catch((e) => { if (e !== STALE) toast('Foto gagal diputar. Coba lagi.'); });
+  return turnQueue;
 }
 function removeSlotImage(slot) {
   if (!slot || !slot.image) return;
@@ -1192,6 +1230,8 @@ $$('.photo-tools').forEach((box) => {
     '<div class="zoom-row">' + btn('zoom-', 'minus', 'Perkecil foto') +
     '<input id="zoom-' + sid + '" type="range" min="100" max="300" value="100" aria-label="Zoom foto">' +
     btn('zoom+', 'plus', 'Perbesar foto') + '</div>' +
+    '<div class="turn-row"><button type="button" class="btn" data-act="turn-left">' + icon('rotate-left') + 'Putar kiri</button>' +
+    '<button type="button" class="btn" data-act="turn-right">' + icon('rotate-right') + 'Putar kanan</button></div>' +
     '<div class="nudge-row">' + btn('left', 'left', 'Geser foto ke kiri') + btn('up', 'up', 'Geser foto ke atas') +
     btn('down', 'down', 'Geser foto ke bawah') + btn('right', 'right', 'Geser foto ke kanan') +
     btn('remove', 'trash', 'Hapus foto') + '</div>';
@@ -1200,6 +1240,7 @@ $$('.photo-tools').forEach((box) => {
     const slot = slots.get(sid); if (!slot || !slot.image) return;
     const act = b.dataset.act;
     if (act === 'remove') { removeSlotImage(slot); toast('Foto dihapus.', { label: 'Urungkan', run: undo }); return; }
+    if (act.startsWith('turn-')) { rotatePhoto(sid, act === 'turn-right' ? 1 : -1); return; }
     if (act === 'zoom-' || act === 'zoom+') zoomSlotAt(slot, slot.zoom + (act === 'zoom+' ? 0.2 : -0.2), slotCenter(slot));
     else nudge(slot, act);
     syncZoomSliders(); commit();
@@ -1223,6 +1264,7 @@ $('#btn-trocar-foto').onclick = () => {
   const o = canvas.getActiveObject();
   if (o && o.data && slots.has(o.data.slotId)) pickPhoto(o.data.slotId);
 };
+$('#btn-putar-foto').onclick = () => { const s = activeSlot(); if (s) rotatePhoto(s.id, 1); };
 $('#file-input').addEventListener('change', (e) => {
   const file = e.target.files[0], target = uploadTarget;
   e.target.value = '';
@@ -1500,7 +1542,7 @@ function refreshPanel() {
   $('#prop-girar-val').textContent = a + '°';
   $('#row-girar').hidden = role === 'slot-image';
   $('#edit-foto').hidden = !slot;
-  $('#row-zoom-foto').hidden = !slot || !slot.image;
+  $('#row-zoom-foto').hidden = $('#btn-putar-foto').hidden = !slot || !slot.image;
   $('#btn-trocar-foto').textContent = slot && slot.image ? 'Ganti foto' : 'Pilih foto';
   $('#btn-duplicar').hidden = role === 'slot-image';
   syncZoomSliders();
