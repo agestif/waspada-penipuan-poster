@@ -399,6 +399,21 @@ function templateApi(seq) {
   };
 }
 
+/* stiker GOLPISTA (data.bawah) tidak boleh menutupi wajah: dengan plat nama ia
+   diperkecil dan duduk tepat di atas plat, tanpa plat ia turun ke tepi bawah
+   bingkai dan keluar sejauh data.bawah px */
+function placeSticker() {
+  const t = canvas.getObjects().find((o) => o.data && o.data.bawah !== undefined);
+  const s = slots.get('foto1'), plate = byRole('placa-nome');
+  if (!t || !s) return;
+  t.scale(Math.min(1, s.h * (plate ? 0.095 : 0.13) / t.height));
+  t.setCoords();
+  const r = t.getBoundingRect(true, true);
+  const limit = plate ? plate.getBoundingRect(true, true).top - 4 : s.y + s.h + t.data.bawah;
+  t.set({ top: t.top + limit - r.top - r.height });
+  t.setCoords();
+}
+
 /* ---------------- satu desain, dua jenis, tiap bahasa ----------------
    <id> bisa diisi nama; asli-<id> sama persis tanpa plat nama, tinggal tambah foto. */
 function resolveTemplate(id, lg) {
@@ -414,6 +429,7 @@ function resolveTemplate(id, lg) {
     async build(api) {
       await live.build(api);
       if (simple) ['placa-nome', 'nome', 'cidade'].forEach((r) => { const o = byRole(r); if (o) canvas.remove(o); });
+      placeSticker();
     },
   });
 }

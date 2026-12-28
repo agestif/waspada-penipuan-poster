@@ -56,6 +56,8 @@ memakai foto orang; sisanya orang dan bukti.
    `tengah`, `koran`, `dokumen`, atau `obrolan`.
 2. Tambahkan ID-nya ke `DESIGNS` di `js/app.js`.
 3. Tambahkan terjemahan Melayu di `js/lang-ms-2.js`.
+   Stiker pada foto orang diberi `bawah` (px keluar dari dasar bingkai);
+   letak dan ukurannya diatur `placeSticker()` di `js/app.js`.
 4. Buat 4 thumbnail lebar 400 px di `assets/img/`: `thumb-<id>.jpg`,
    `thumb-asli-<id>.jpg`, `thumb-ms-<id>.jpg`, `thumb-ms-asli-<id>.jpg`.
 

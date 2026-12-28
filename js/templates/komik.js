@@ -104,7 +104,7 @@
     createSlot('foto2', 775, 726, 630, 420, 'FOTO DA PROVA', slotOpts);
 
     /* label GOLPISTA dan PROVA */
-    const label = (str, x, y, w, fill, txtFill, nome) => {
+    const label = (str, x, y, w, fill, txtFill, nome, extra) => {
       const g = group([
         rect({ left: 0, top: 0, width: w, height: 84, fill, stroke: INK, strokeWidth: 6,
           shadow: shadow('rgba(0,0,0,.45)', 0, 6, 6) }),
@@ -113,9 +113,9 @@
           fontSize: 56, fill: txtFill,
         }),
       ], { left: x, top: y, angle: -7 });
-      add(g, { role: 'adesivo', nome });
+      add(g, Object.assign({ role: 'adesivo', nome }, extra));
     };
-    label('GOLPISTA', 66, 768, 336, RED, CREAM, 'Label GOLPISTA');
+    label('GOLPISTA', 66, 768, 336, RED, CREAM, 'Label GOLPISTA', { bawah: 24 });
     label('PROVA', 750, 706, 252, YELLOW, INK, 'Label PROVA');
 
     /* plat nama overlay bawah foto 2, ikut miring */

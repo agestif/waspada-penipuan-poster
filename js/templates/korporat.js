@@ -60,7 +60,7 @@
     add(stickerGroup('GOLPISTA', 284, 66, {
       left: 77, top: 1372, angle: 0, rx: 0, fill: RED, stroke: RED, strokeWidth: 0,
       font: 'Oswald', fontSize: 48, textFill: WHITE, textStroke: RED, textStrokeWidth: 0,
-    }), { role: 'adesivo', nome: 'Label GOLPISTA' });
+    }), { role: 'adesivo', nome: 'Label GOLPISTA', bawah: 0 });
 
     add(stickerGroup('PROVA', 220, 62, {
       left: 736, top: 654, angle: 0, rx: 0, fill: WHITE, stroke: WHITE, strokeWidth: 0,

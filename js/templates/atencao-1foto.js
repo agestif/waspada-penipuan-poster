@@ -39,7 +39,7 @@
     });
 
     /* plat nama ramping di dalam bawah foto, di atas stiker GOLPISTA */
-    namePlate(58, 750, 430, {
+    namePlate(58, 902, 430, {
       h: 68, rx: 12, strokeWidth: 4, nameSize: 36, citySize: 22,
       fill: 'rgba(5,5,5,.94)', stroke: YELLOW, nameFill: YELLOW, cityFill: '#fff',
     });
@@ -50,7 +50,7 @@
       fill: '#fff', stroke: '#000', strokeWidth: 5,
     });
     const sticker = new fabric.Group([stickerBg, stickerTx], { left: 42, top: 870, angle: -7 });
-    add(sticker, { role: 'adesivo', nome: 'Stiker GOLPISTA' });
+    add(sticker, { role: 'adesivo', nome: 'Stiker GOLPISTA', bawah: 14 });
 
     /* banner dipertinggi dan teks diperkecil supaya dua baris utuh
        di dalam sapuan kuning, tidak terpotong tepi sobek brush */

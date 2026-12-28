@@ -217,7 +217,7 @@
           api.add(api.stickerGroup('GOLPISTA', sw, 118, Object.assign({
             left: x - 22, top: y + h - 290, angle: -6, fontSize: 84, rx: 8, font: f.judul, fill: c.stiker, stroke: c.stikerTepi || '#fff',
             textFill: c.stikerTeks || '#fff', textStroke: c.stiker, textStrokeWidth: 0,
-          }, cfg.stiker)), { role: 'adesivo', nome: 'Stiker GOLPISTA' });
+          }, cfg.stiker)), { role: 'adesivo', nome: 'Stiker GOLPISTA', bawah: 40 });
         }
         api.namePlate(x + 24, y + h - 126, w - 48, Object.assign({
           h: 102, rx: 4, fill: c.plat || '#111', stroke: c.platTepi || c.plat || '#111', strokeWidth: 3, nameFill: c.platNama || '#fff',

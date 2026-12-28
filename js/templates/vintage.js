@@ -86,7 +86,7 @@
       fontFamily: 'Oswald', fontWeight: 700, fontSize: 58, fill: MAROON,
     });
     add(group([stampBg, stampTx], { left: 172, top: 1364, angle: -4, opacity: 0.92 }),
-      { role: 'adesivo', nome: 'Stempel GOLPISTA' });
+      { role: 'adesivo', nome: 'Stempel GOLPISTA', bawah: 30 });
 
     /* label PROVA di frame bukti */
     const provaBg = rect({ left: 0, top: 0, width: 220, height: 72, rx: 8, ry: 8, fill: 'rgba(247,241,222,.9)', stroke: MAROON, strokeWidth: 5 });

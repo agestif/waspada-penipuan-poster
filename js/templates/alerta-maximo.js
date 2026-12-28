@@ -42,7 +42,7 @@
       fill: '#fff', stroke: '#000', strokeWidth: 6,
     });
     const sticker = new fabric.Group([stickerBg, stickerTx], { left: 40, top: 1182, angle: -7 });
-    add(sticker, { role: 'adesivo', nome: 'Stiker GOLPISTA' });
+    add(sticker, { role: 'adesivo', nome: 'Stiker GOLPISTA', bawah: 12 });
     const provaBg = rect({ left: 0, top: 0, width: 300, height: 92, rx: 18, ry: 18, fill: YELLOW, stroke: '#000', strokeWidth: 6 });
     const provaTx = text('PROVA', { left: 0, top: 12, width: 300, textAlign: 'center', fontFamily: 'Anton', fontSize: 66, fill: '#000' });
     add(new fabric.Group([provaBg, provaTx], { left: 804, top: 524, angle: -4 }), { role: 'adesivo', nome: 'Label PROVA' });
